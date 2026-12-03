@@ -126,7 +126,7 @@ npm run pages:deploy
 ./release.sh --all --project navigation --db navigation_db
 ```
 
-`--set-env` 会设置 `ADMIN_TOKEN`、`PRIVATE_PASSWORD`、`MCP_API_TOKEN` 和已配置的 MyApp 同步变量。`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` 属于应用内 Cloudflare 项目同步功能的可选配置，需要时可在 Cloudflare Pages 控制台单独配置。
+`--set-env` 会设置 `ADMIN_TOKEN`、`PRIVATE_PASSWORD`、`MCP_API_TOKEN`、`VAULT_MASTER_PASSWORD_VERIFIER` 和已配置的 MyApp 同步变量。`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` 属于应用内 Cloudflare 项目同步功能的可选配置，需要时可在 Cloudflare Pages 控制台单独配置。
 
 在 Cloudflare Dashboard 中配置 Pages 项目：
 
@@ -147,6 +147,7 @@ npm run pages:deploy
 
 - `PRIVATE_PASSWORD`：隐私模式密钥。用户在站点页标题后方隐藏区域连续点击 6 次后输入该值，解锁后才能查看和管理 `隐私空间` 分类。
 - `MCP_API_TOKEN`：远程 MCP 专用高熵 Bearer Token。仅用于 `/mcp`，不要与管理密钥或隐私密码复用；未配置时 MCP 返回 `503`。
+- `VAULT_MASTER_PASSWORD_VERIFIER`：随身记录主密码的加盐派生校验值，可通过 `npm run --silent vault:verifier` 从标准输入生成。调用方只通过 `X-Vault-Password` 请求头提供主密码，接口先校验再解密；无需 Token 或 Cookie。未配置或格式无效时返回 `503`。启用前检查全量解密的 CPU 额度，详见[接入说明](VAULT_EXPORT.md)。
 
 Cloudflare 项目同步可选：
 

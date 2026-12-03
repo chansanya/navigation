@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import { createVaultExport, VAULT_KDF_ITERATIONS, type EncryptedVaultEntry } from '../../shared/vault-export'
 
 export type VaultRecordType = 'account' | 'note'
 export type VaultAccountKind = 'normal' | 'gpt'
@@ -62,15 +63,6 @@ export interface VaultSettingsPayload {
   updated_at?: string
 }
 
-interface EncryptedVaultEntry {
-  id?: number
-  salt: string
-  iv: string
-  ciphertext: string
-  created_at?: string
-  updated_at?: string
-}
-
 interface VaultListResponse {
   success: boolean
   entries?: EncryptedVaultEntry[]
@@ -83,7 +75,6 @@ interface VaultEntryResponse {
   error?: string
 }
 
-const KDF_ITERATIONS = 160000
 const UNLOCK_SESSION_TTL_MS = 10 * 60 * 1000
 const ALL_TABS: VaultRecordType[] = ['account', 'note']
 const encoder = new TextEncoder()
@@ -136,7 +127,7 @@ async function deriveKey(masterPassword: string, salt: Uint8Array) {
     {
       name: 'PBKDF2',
       salt: bytesToArrayBuffer(salt),
-      iterations: KDF_ITERATIONS,
+      iterations: VAULT_KDF_ITERATIONS,
       hash: 'SHA-256'
     },
     baseKey,
@@ -495,11 +486,7 @@ export const useVaultStore = defineStore('vault', () => {
       throw new Error('随身记录已锁定，请重新解锁后导出')
     }
 
-    return JSON.stringify({
-      schemaVersion: 1,
-      exportedAt: new Date().toISOString(),
-      entries
-    }, null, 2)
+    return JSON.stringify(createVaultExport(entries), null, 2)
   }
 
   function applyDecryptedPayloads(payloads: VaultDecryptedPayload[]) {

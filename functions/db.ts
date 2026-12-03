@@ -365,7 +365,7 @@ async function ensureShortcutsTable(db: D1Database) {
 }
 
 export async function ensureVaultTable(db: D1Database) {
-  // 随身记录只保存浏览器端加密后的密文材料，服务端不接触明文账号或记录。
+  // 随身记录表只保存加密材料，明文导出不得回写明文。
   await db.prepare(`
     CREATE TABLE IF NOT EXISTS password_vault_entries (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -172,7 +172,7 @@ npm run sync:local-db
 - 输入 `PRIVATE_PASSWORD`
 - 解锁后会显示 `隐私空间` 分类和 `退出隐私模式`
 - 只有隐私模式下才能查看、添加、编辑、删除隐私空间站点
-- 管理认证且进入隐私模式后，可打开随身记录；随身记录只在浏览器端解密，D1 只保存密文
+- 管理认证且进入隐私模式后，可打开随身记录；网页在浏览器内解密，D1 只保存密文；只读同步接口在主密码校验通过后于服务端临时解密
 - 随身记录支持账号、记录两类内容；账号分为普通账户和 GPT 类账户，只有普通账户维护账号分类；旧版账单密文会在解锁后自动清理
 - 随身记录的 Tab 显示/隐藏和账号分类设置会作为加密内部记录保存，可跨设备同步
 - 随身记录可通过后端环境变量配置的 MyApp 地址、导出 Key、payload key 前缀和同步来源同步数据，同步前会先预览并选择记录
@@ -244,6 +244,9 @@ MCP 端点：
 - `POST /api/integrations/myapp/passive/confirm`
 
 管理员登录和隐私模式都使用服务端签名的 `HttpOnly` Cookie，会话密钥不会写入 localStorage 或 sessionStorage。
+
+随身记录另提供只读同步接口 `POST /api/vault/export`：通过 `X-Vault-Password` 请求头传入主密码 UTF-8 字节的标准 Base64，不需要 Token 或 Cookie。后端先验证主密码与 `VAULT_MASTER_PASSWORD_VERIFIER` 匹配，再解密并返回与明文 JSON 导出一致的 `schemaVersion`、`exportedAt`、`entries`。校验值未配置时接口关闭；详见[随身记录同步接口](docs/VAULT_EXPORT.md)。
+
 管理员令牌、隐私密码、公开自动解析和图标代理均有 D1 轻量限流保护。MCP 使用独立高熵 Bearer Token，日志不会记录 Token、预览凭证或网页正文。
 
 URL 重复检测会规范化 http/https URL，忽略末尾 `/`、域名大小写和默认端口差异。

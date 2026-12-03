@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "test:vault-export": "node --test tests/vault-export.test.mjs",
+    "vault:verifier": "node scripts/create-vault-password-verifier.mjs",
     "preview": "vite preview",
     "pages:dev": "wrangler pages dev dist --compatibility-date=2026-06-26",
     "pages:deploy": "wrangler pages deploy dist --project-name=navigation",
@@ -16,6 +18,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.2.0",
+    "@noble/hashes": "2.4.0",
     "jsdom": "^29.1.1",
     "particles.js": "^2.0.0",
     "pinia": "^2.1.7",
