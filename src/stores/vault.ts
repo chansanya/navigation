@@ -7,7 +7,7 @@ export type VaultAccountKind = 'normal' | 'gpt'
 type VaultPayloadType = VaultRecordType | 'settings' | 'bill'
 
 export interface VaultRecordSource {
-  system: 'myapp' | string
+  system: string
   type: string
   id: string
 }
@@ -290,45 +290,6 @@ function normalizeRecord(record: VaultRecord): VaultRecord {
 
 function isVaultRecordPayload(payload: VaultDecryptedPayload): payload is VaultRecord {
   return payload.type === 'account' || payload.type === 'note'
-}
-
-function sourceIdVariants(source: VaultRecordSource | undefined) {
-  if (source?.system !== 'myapp' || !source.id) return []
-
-  const variants = new Set([source.id])
-  if (source.id.startsWith('CODE_ACCOUNT:')) {
-    variants.add(source.id.slice('CODE_ACCOUNT:'.length))
-  }
-  if (source.id.startsWith('PERSONAL_ACCOUNT:')) {
-    variants.add(source.id.slice('PERSONAL_ACCOUNT:'.length))
-  }
-  const hasKnownAccountPrefix = source.id.startsWith('CODE_ACCOUNT:') || source.id.startsWith('PERSONAL_ACCOUNT:')
-  if (source.type === 'CODE_ACCOUNT' && !hasKnownAccountPrefix) {
-    variants.add(`CODE_ACCOUNT:${source.id}`)
-  }
-  if ((source.type === 'PERSONAL_ACCOUNT' || source.type === 'ACCOUNT') && !hasKnownAccountPrefix) {
-    variants.add(`PERSONAL_ACCOUNT:${source.id}`)
-  }
-
-  return Array.from(variants)
-}
-
-function sourceTypesCompatible(left: VaultRecordSource, right: VaultRecordSource) {
-  if (left.type === right.type) return true
-
-  const accountTypes = ['ACCOUNT', 'CODE_ACCOUNT', 'PERSONAL_ACCOUNT']
-  return accountTypes.includes(left.type)
-    && accountTypes.includes(right.type)
-    && (left.type === 'ACCOUNT' || right.type === 'ACCOUNT')
-}
-
-function sourcesMatch(left: VaultRecordSource | undefined, right: VaultRecordSource | undefined) {
-  if (!left || !right) return false
-  if (left.system !== right.system || !sourceTypesCompatible(left, right)) return false
-
-  const leftIds = sourceIdVariants(left)
-  const rightIds = sourceIdVariants(right)
-  return leftIds.some((id) => rightIds.includes(id))
 }
 
 function normalizeSettings(settings: VaultSettingsPayload): VaultSettingsPayload {
@@ -699,65 +660,6 @@ export const useVaultStore = defineStore('vault', () => {
     }
   }
 
-  async function syncRecords(nextRecords: VaultRecord[]): Promise<{ created: number; updated: number; failed: number }> {
-    if (!unlocked.value || !masterPassword.value) {
-      error.value = '请先解锁随身记录'
-      return { created: 0, updated: 0, failed: nextRecords.length }
-    }
-
-    saving.value = true
-    error.value = ''
-    let created = 0
-    let updated = 0
-    let failed = 0
-
-    try {
-      for (const record of nextRecords) {
-        try {
-          const normalizedRecord = normalizeRecord(record)
-          const existingRecord = normalizedRecord.source
-            ? records.value.find((item) => sourcesMatch(item.source, normalizedRecord.source))
-            : null
-
-          if (existingRecord?.id) {
-            const payload = await putEncryptedPayload(existingRecord.id, {
-              ...normalizedRecord,
-              id: existingRecord.id
-            })
-            if (isVaultRecordPayload(payload)) {
-              records.value = records.value.map((item) => (
-                item.id === existingRecord.id ? normalizeRecord(payload) : item
-              ))
-              updated += 1
-            }
-          } else {
-            const payload = await postEncryptedPayload(normalizedRecord)
-            if (isVaultRecordPayload(payload)) {
-              records.value.unshift(normalizeRecord(payload))
-              created += 1
-            }
-          }
-        } catch (err) {
-          failed += 1
-          console.error('Failed to sync record:', err)
-        }
-      }
-
-      if (failed > 0) {
-        error.value = `同步完成，${failed} 条失败`
-      }
-
-      refreshUnlockSession()
-      return { created, updated, failed }
-    } catch (err) {
-      error.value = '同步失败'
-      console.error('Failed to sync records:', err)
-      return { created, updated, failed: failed || nextRecords.length }
-    } finally {
-      saving.value = false
-    }
-  }
-
   async function deleteItem(id: number): Promise<boolean> {
     saving.value = true
     error.value = ''
@@ -883,7 +785,6 @@ export const useVaultStore = defineStore('vault', () => {
     lock,
     createItem,
     updateItem,
-    syncRecords,
     deleteItem,
     saveVisibleTabs,
     saveAccountCategories

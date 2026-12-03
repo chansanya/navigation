@@ -126,7 +126,7 @@ npm run pages:deploy
 ./release.sh --all --project navigation --db navigation_db
 ```
 
-`--set-env` 会设置 `ADMIN_TOKEN`、`PRIVATE_PASSWORD`、`MCP_API_TOKEN` 和已配置的 MyApp 同步变量。`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` 属于应用内 Cloudflare 项目同步功能的可选配置，需要时可在 Cloudflare Pages 控制台单独配置。
+`--set-env` 会设置 `ADMIN_TOKEN`、`PRIVATE_PASSWORD` 和 `MCP_API_TOKEN`。`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` 属于应用内 Cloudflare 项目同步功能的可选配置，需要时可在 Cloudflare Pages 控制台单独配置。
 
 在 Cloudflare Dashboard 中配置 Pages 项目：
 
@@ -152,15 +152,6 @@ Cloudflare 项目同步可选：
 
 - `CLOUDFLARE_API_TOKEN`
 - `CLOUDFLARE_ACCOUNT_ID`
-
-MyApp 随身记录同步可选：
-
-- `MYAPP_BASE_URL`
-- `MYAPP_EXPORT_KEY`
-- `MYAPP_PAYLOAD_KEY_PREFIX`，默认兼容 `myapp-export-payload-v1:`
-- `MYAPP_SYNC_SOURCE`，默认 `navigation`，用于 MyApp 被动同步来源标识
-
-拉取同步适配 MyApp `schemaVersion = 4` 导出结构，主路径读取 `notes`、`accounts`，账户 `accountType` 会保存为账号分类；旧版 `codeAccounts` 仅作为兼容 fallback。同步到 MyApp 时，会先调用 MyApp 被动同步预检接口，用户确认选中的新增、更新或冲突项后再写入。
 
 建议 `ADMIN_TOKEN` 和隐私模式密钥使用不同的高强度字符串。修改生产环境变量后，需要重新部署或重新启动 Pages Functions 运行环境后生效。
 

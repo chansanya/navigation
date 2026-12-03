@@ -41,8 +41,6 @@ database_id = "<你的 database_id>"
 | `MCP_API_TOKEN` | 推荐 | 远程 MCP 专用高熵 Bearer Token（未配置时 `/mcp` 返回 `503`） |
 | `CLOUDFLARE_API_TOKEN` | 可选 | 用于应用内同步 Cloudflare 项目 |
 | `CLOUDFLARE_ACCOUNT_ID` | 可选 | Cloudflare 账号 ID |
-| `MYAPP_BASE_URL` | 可选 | MyApp 随身记录同步地址 |
-| `MYAPP_EXPORT_KEY` | 可选 | MyApp 同步导出密钥 |
 
 ## 构建与部署
 

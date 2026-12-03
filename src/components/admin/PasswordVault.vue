@@ -66,15 +66,12 @@
             <button class="vault-icon-button" type="button" title="新增" @click="startCreate(activeTab)">
               <AppIcon name="addSite" :size="18" />
             </button>
-            <button class="vault-icon-button" type="button" title="同步 MyApp" aria-label="同步 MyApp" @click="startSync">
-              <AppIcon name="cloudSync" :size="18" />
-            </button>
             <button
               class="vault-icon-button"
               type="button"
               title="导出全部明文 JSON（含账号密码）"
               aria-label="导出全部明文 JSON（含账号密码）"
-              :disabled="exporting || refreshing || vaultStore.loading || vaultStore.saving || syncing"
+              :disabled="exporting || refreshing || vaultStore.loading || vaultStore.saving"
               @click="handleExport"
             >
               <AppIcon name="download" :size="18" />
@@ -190,7 +187,7 @@
         </aside>
 
         <section class="vault-detail">
-          <div v-if="selectedItem && !showSyncPanel" class="vault-preview">
+          <div v-if="selectedItem" class="vault-preview">
             <div class="vault-preview-title">
               <span class="vault-item-icon large">{{ getInitial(getRecordTitle(selectedItem)) }}</span>
               <div>
@@ -247,235 +244,6 @@
               <button class="vault-danger" type="button" @click="handleDelete(selectedItem)">删除</button>
             </div>
           </div>
-
-          <form v-else-if="showSyncPanel" class="vault-form vault-sync-form" @submit.prevent>
-            <h3>同步 MyApp</h3>
-            <div class="vault-sync-mode">
-              <button
-                type="button"
-                class="vault-tab compact"
-                :class="{ active: syncDirection === 'pull' }"
-                @click="setSyncDirection('pull')"
-              >
-                从 MyApp 拉取
-              </button>
-              <button
-                type="button"
-                class="vault-tab compact"
-                :class="{ active: syncDirection === 'push' }"
-                @click="setSyncDirection('push')"
-              >
-                同步到 MyApp
-              </button>
-            </div>
-            <div class="vault-import-summary">
-              <template v-if="syncDirection === 'pull'">
-                <span v-if="!syncPreviewLoaded">先获取预览，确认后只会写入选中的记录</span>
-                <span v-else>共 {{ syncFilteredTotal }} 条，已选择 {{ selectedSyncRecords.length }} 条</span>
-              </template>
-              <template v-else>
-                <span v-if="!passivePreviewLoaded">先预检本地随身记录，确认后写入 MyApp</span>
-                <span v-else>共 {{ passiveChanges.length }} 条变更，已选择 {{ selectedPassiveChanges.length }} 条</span>
-              </template>
-            </div>
-
-            <template v-if="syncDirection === 'pull'">
-              <div v-if="syncPreviewLoaded" class="vault-sync-tools">
-                <div class="vault-sync-filter">
-                  <button
-                    v-for="option in syncFilterOptions"
-                    :key="option.value"
-                    type="button"
-                    class="vault-tab compact"
-                    :class="{ active: syncTypeFilter === option.value }"
-                    @click="setSyncTypeFilter(option.value)"
-                  >
-                    {{ option.label }}
-                    <small>{{ countSyncByType(option.value) }}</small>
-                  </button>
-                </div>
-                <div
-                  v-if="syncTypeFilter === 'account' && syncAccountCategoryOptions.length > 1"
-                  class="vault-sync-categories"
-                >
-                  <button
-                    v-for="category in syncAccountCategoryOptions"
-                    :key="category"
-                    type="button"
-                    class="vault-category-chip"
-                    :class="{ active: syncAccountCategoryFilter === category }"
-                    @click="setSyncAccountCategoryFilter(category)"
-                  >
-                    {{ category === 'all' ? '全部普通分类' : category }}
-                    <small>{{ countSyncAccountsByCategory(category) }}</small>
-                  </button>
-                </div>
-                <div class="vault-sync-actions">
-                  <button
-                    class="vault-secondary"
-                    type="button"
-                    title="勾选当前筛选条件下所有分页记录"
-                    :disabled="syncing || selectingAllSync"
-                    @click="selectAllFilteredSyncRecords"
-                  >
-                    {{ selectingAllSync ? '全选中...' : '全选全部' }}
-                  </button>
-                  <button
-                    class="vault-secondary"
-                    type="button"
-                    :disabled="syncing || selectingAllSync || selectedSyncRecords.length === 0"
-                    @click="clearAllSyncRecords"
-                  >
-                    清空全部
-                  </button>
-                </div>
-              </div>
-
-              <div v-if="syncPreviewLoaded" class="vault-sync-list">
-                <label
-                  v-for="item in pagedSyncPreviewItems"
-                  :key="item.key"
-                  class="vault-sync-item"
-                >
-                  <input
-                    type="checkbox"
-                    :checked="selectedSyncKeys.includes(item.key)"
-                    @change="toggleSyncRecord(item)"
-                  />
-                  <span class="vault-item-icon">{{ getInitial(getRecordTitle(item.record)) }}</span>
-                  <span class="vault-item-main">
-                    <strong>{{ getRecordTitle(item.record) || '未命名' }}</strong>
-                    <small>{{ getRecordSubtitle(item.record) }}</small>
-                  </span>
-                  <span class="vault-sync-badge" :class="{ gpt: item.record.type === 'account' && getAccountKind(item.record) === 'gpt' }">
-                    {{ item.record.type === 'account' ? getAccountKindLabel(item.record) : getRecordTypeLabel(item.record.type) }}
-                  </span>
-                  <span
-                    v-if="item.record.type === 'account' && getAccountKind(item.record) === 'normal'"
-                    class="vault-sync-badge category"
-                  >
-                    {{ getAccountCategoryLabel(item.record) }}
-                  </span>
-                  <span class="vault-sync-badge" :class="{ update: isExistingSyncRecord(item.record) }">
-                    {{ isExistingSyncRecord(item.record) ? '更新' : '新增' }}
-                  </span>
-                </label>
-
-                <div v-if="filteredSyncPreviewItems.length === 0" class="vault-empty">
-                  当前类型暂无可同步记录
-                </div>
-              </div>
-
-              <div v-if="syncPreviewLoaded && filteredSyncPreviewItems.length > 0" class="vault-sync-pagination">
-                <button class="vault-secondary" type="button" :disabled="syncPage <= 1 || syncing || selectingAllSync" @click="goSyncPage(syncPage - 1)">
-                  上一页
-                </button>
-                <span>第 {{ syncPage }} / {{ syncPageCount }} 页，每页 {{ syncPageSize }} 条</span>
-                <label class="vault-sync-page-jump">
-                  <span>跳至</span>
-                  <input
-                    type="number"
-                    min="1"
-                    :max="syncPageCount"
-                    :value="syncPage"
-                    @change="handleSyncPageInput"
-                    @keyup.enter="handleSyncPageInput"
-                  />
-                </label>
-                <button class="vault-secondary" type="button" :disabled="syncPage >= syncPageCount || syncing || selectingAllSync" @click="goSyncPage(syncPage + 1)">
-                  下一页
-                </button>
-              </div>
-            </template>
-
-            <template v-else>
-              <div v-if="passivePreviewLoaded" class="vault-sync-tools">
-                <div class="vault-sync-filter">
-                  <button
-                    v-for="option in passiveActionOptions"
-                    :key="option.value"
-                    type="button"
-                    class="vault-tab compact"
-                    :class="{ active: passiveActionFilter === option.value }"
-                    @click="passiveActionFilter = option.value"
-                  >
-                    {{ option.label }}
-                    <small>{{ countPassiveByAction(option.value) }}</small>
-                  </button>
-                </div>
-                <div class="vault-sync-actions">
-                  <button
-                    class="vault-secondary"
-                    type="button"
-                    :disabled="syncing || selectableFilteredPassiveChanges.length === 0"
-                    @click="selectAllPassiveChanges"
-                  >
-                    全选当前
-                  </button>
-                  <button
-                    class="vault-secondary"
-                    type="button"
-                    :disabled="syncing || selectedPassiveChanges.length === 0"
-                    @click="clearPassiveChanges"
-                  >
-                    清空全部
-                  </button>
-                </div>
-              </div>
-
-              <div v-if="passivePreviewLoaded" class="vault-sync-list">
-                <label
-                  v-for="item in filteredPassiveChanges"
-                  :key="item.key"
-                  class="vault-sync-item passive"
-                  :class="{ disabled: !isPassiveSelectable(item.change) }"
-                >
-                  <input
-                    type="checkbox"
-                    :disabled="!isPassiveSelectable(item.change)"
-                    :checked="selectedPassiveKeys.includes(item.key)"
-                    @change="togglePassiveChange(item)"
-                  />
-                  <span class="vault-item-icon">{{ getInitial(getPassiveChangeTitle(item.change)) }}</span>
-                  <span class="vault-item-main">
-                    <strong>{{ getPassiveChangeTitle(item.change) }}</strong>
-                    <small>{{ getPassiveChangeSubtitle(item.change) }}</small>
-                  </span>
-                  <span class="vault-sync-badge" :class="{ gpt: getPassiveAccountKind(item.change) === 'gpt' }">
-                    {{ item.change.type === 'ACCOUNT' ? getPassiveAccountKindLabel(item.change) : getPassiveTypeLabel(item.change.type) }}
-                  </span>
-                  <span v-if="getPassiveAccountCategory(item.change)" class="vault-sync-badge category">
-                    {{ getPassiveAccountCategory(item.change) }}
-                  </span>
-                  <span class="vault-sync-badge" :class="getPassiveActionClass(item.change.action)">
-                    {{ getPassiveActionLabel(item.change.action) }}
-                  </span>
-                </label>
-
-                <div v-if="filteredPassiveChanges.length === 0" class="vault-empty">
-                  当前筛选暂无变更
-                </div>
-              </div>
-            </template>
-
-            <p v-if="syncMessage" class="vault-success">{{ syncMessage }}</p>
-            <p v-if="syncError" class="vault-error">{{ syncError }}</p>
-            <p v-if="vaultStore.error" class="vault-error">{{ vaultStore.error }}</p>
-            <div class="vault-form-actions">
-              <button class="vault-secondary" type="button" @click="cancelSync">取消</button>
-              <button class="vault-secondary" type="button" :disabled="syncing || selectingAllSync || vaultStore.saving" @click="handleSyncPreviewAction">
-                {{ syncPreviewButtonText }}
-              </button>
-              <button
-                class="vault-primary"
-                type="button"
-                :disabled="!canConfirmSync || syncing || selectingAllSync || vaultStore.saving"
-                @click="openSyncConfirm"
-              >
-                {{ syncConfirmButtonText }}
-              </button>
-            </div>
-          </form>
 
           <div v-else class="vault-empty vault-detail-empty">
             {{ searchQuery.trim() ? '无匹配记录' : '选择左侧记录或点击新增' }}
@@ -580,32 +348,6 @@
           </form>
         </div>
 
-        <div v-if="syncConfirmVisible" class="vault-confirm-backdrop" @click.self="closeSyncConfirm">
-          <section class="vault-confirm-card" role="dialog" aria-modal="true" aria-label="确认同步">
-            <div class="vault-confirm-icon">
-              <AppIcon name="cloudSync" :size="22" />
-            </div>
-            <div class="vault-confirm-content">
-              <h3>确认同步</h3>
-              <p>{{ syncConfirmDescription }}</p>
-              <div class="vault-confirm-summary">
-                <span v-for="item in syncConfirmSummaryItems" :key="item.label">
-                  <small>{{ item.label }}</small>
-                  <strong>{{ item.count }}</strong>
-                </span>
-              </div>
-            </div>
-            <div class="vault-confirm-actions">
-              <button class="vault-secondary" type="button" :disabled="vaultStore.saving || syncing" @click="closeSyncConfirm">
-                取消
-              </button>
-              <button class="vault-primary" type="button" :disabled="vaultStore.saving || syncing" @click="executeMyAppSync">
-                {{ vaultStore.saving || syncing ? '同步中...' : '确认同步' }}
-              </button>
-            </div>
-          </section>
-        </div>
-
         <Transition name="vault-toast">
           <div
             v-if="copyFeedback"
@@ -649,57 +391,7 @@ interface RecordForm {
   detail: string
 }
 
-interface SyncAccountCategoryCount {
-  category: string
-  count: number
-}
-
-interface SyncPreviewResponse {
-  success: boolean
-  records?: VaultRecord[]
-  counts?: {
-    records: number
-    types?: Record<VaultRecordType | 'all', number>
-    accountCategories?: SyncAccountCategoryCount[]
-  }
-  pagination?: {
-    page: number
-    pageSize: number
-    total: number
-    totalPages: number
-  }
-  error?: string
-}
-
-type SyncDirection = 'pull' | 'push'
-type PassiveActionFilter = 'all' | 'CREATE' | 'UPDATE' | 'CONFLICT' | 'UNSUPPORTED'
 type AccountKindFilter = 'all' | VaultAccountKind
-
-interface PassiveSyncChange {
-  action: PassiveActionFilter | string
-  type: 'NOTE' | 'ACCOUNT' | string
-  sourceId: string
-  matchReason?: string
-  changedFields?: string[]
-  incoming?: unknown
-  current?: unknown
-  message?: string
-  error?: string
-}
-
-interface PassivePreviewResponse {
-  success: boolean
-  summary?: Record<string, number>
-  changes?: PassiveSyncChange[]
-  notes?: PassiveSyncChange[]
-  accounts?: PassiveSyncChange[]
-  upload?: {
-    schemaVersion?: number
-    notes?: number
-    accounts?: number
-  }
-  error?: string
-}
 
 const tabOptions: Array<{ value: VaultRecordType; label: string }> = [
   { value: 'account', label: '账号' },
@@ -720,41 +412,12 @@ const newAccountCategory = ref('')
 const draftVisibleTabs = ref<VaultRecordType[]>(['account', 'note'])
 const showTabSettings = ref(false)
 const editing = ref(false)
-const showSyncPanel = ref(false)
 const editingId = ref<number | null>(null)
 const passwordVisible = ref(false)
 const formPasswordVisible = ref(false)
 const masterPasswordVisible = ref(false)
 const copyFeedback = ref('')
 const copyFeedbackType = ref<'success' | 'error'>('success')
-const syncing = ref(false)
-const selectingAllSync = ref(false)
-const syncDirection = ref<SyncDirection>('pull')
-const syncConfirmVisible = ref(false)
-const syncMessage = ref('')
-const syncError = ref('')
-const syncPreviewLoaded = ref(false)
-const syncPreviewRecords = ref<VaultRecord[]>([])
-const selectedSyncKeys = ref<string[]>([])
-const selectedSyncRecordsByKey = ref<Record<string, VaultRecord>>({})
-const syncTypeFilter = ref<VaultRecordType | 'all'>('all')
-const syncAccountCategoryFilter = ref('all')
-const syncPage = ref(1)
-const syncPageSize = 10
-const syncFilteredTotal = ref(0)
-const syncTypeCounts = ref<Record<VaultRecordType | 'all', number>>({
-  all: 0,
-  account: 0,
-  note: 0
-})
-const syncAccountCategoryCounts = ref<SyncAccountCategoryCount[]>([])
-const syncCurrentPageExistingCount = ref(0)
-const passivePreviewLoaded = ref(false)
-const passiveChanges = ref<PassiveSyncChange[]>([])
-const passiveSummary = ref<Record<string, number>>({})
-const passiveActionFilter = ref<PassiveActionFilter>('all')
-const selectedPassiveKeys = ref<string[]>([])
-const selectedPassiveChangesByKey = ref<Record<string, PassiveSyncChange>>({})
 let copyFeedbackTimer: ReturnType<typeof setTimeout> | null = null
 
 const form = reactive<RecordForm>({
@@ -899,130 +562,6 @@ const canSave = computed(() => {
   return Boolean(form.title.trim() && (form.username.trim() || form.password.trim() || form.url.trim()))
 })
 
-const syncFilterOptions = computed<Array<{ value: VaultRecordType | 'all'; label: string }>>(() => [
-  { value: 'all', label: '全部' },
-  ...tabOptions
-])
-
-const syncPreviewItems = computed(() => {
-  return syncPreviewRecords.value.map((record, index) => ({
-    record,
-    index,
-    key: getSyncRecordKey(record, index)
-  }))
-})
-
-const syncAccountCategoryOptions = computed(() => {
-  return ['all', ...syncAccountCategoryCounts.value.map((item) => item.category)]
-})
-
-const filteredSyncPreviewItems = computed(() => {
-  return syncPreviewItems.value
-})
-
-const syncPageCount = computed(() => {
-  return Math.max(1, Math.ceil(syncFilteredTotal.value / syncPageSize))
-})
-
-const pagedSyncPreviewItems = computed(() => {
-  return filteredSyncPreviewItems.value
-})
-
-const selectedSyncRecords = computed(() => {
-  return selectedSyncKeys.value
-    .map((key) => selectedSyncRecordsByKey.value[key])
-    .filter((record): record is VaultRecord => Boolean(record))
-})
-
-const passiveItems = computed(() => {
-  return passiveChanges.value.map((change, index) => ({
-    change,
-    index,
-    key: getPassiveChangeKey(change, index)
-  }))
-})
-
-const filteredPassiveChanges = computed(() => {
-  if (passiveActionFilter.value === 'all') return passiveItems.value
-  return passiveItems.value.filter((item) => item.change.action === passiveActionFilter.value)
-})
-
-const selectableFilteredPassiveChanges = computed(() => {
-  return filteredPassiveChanges.value.filter((item) => isPassiveSelectable(item.change))
-})
-
-const selectedPassiveChanges = computed(() => {
-  return selectedPassiveKeys.value
-    .map((key) => selectedPassiveChangesByKey.value[key])
-    .filter((change): change is PassiveSyncChange => Boolean(change))
-})
-
-const passiveActionOptions = computed<Array<{ value: PassiveActionFilter; label: string }>>(() => [
-  { value: 'all', label: '全部' },
-  { value: 'CREATE', label: '新增' },
-  { value: 'UPDATE', label: '更新' },
-  { value: 'CONFLICT', label: '冲突' },
-  { value: 'UNSUPPORTED', label: '不可写' }
-])
-
-const syncConfirmStats = computed(() => {
-  const records = syncDirection.value === 'pull' ? selectedSyncRecords.value : []
-  const createCount = records.filter((record) => !isExistingSyncRecord(record)).length
-
-  return {
-    total: records.length,
-    createCount,
-    updateCount: records.length - createCount
-  }
-})
-
-const passiveConfirmStats = computed(() => ({
-  total: selectedPassiveChanges.value.length,
-  createCount: selectedPassiveChanges.value.filter((change) => change.action === 'CREATE').length,
-  updateCount: selectedPassiveChanges.value.filter((change) => change.action === 'UPDATE').length,
-  conflictCount: selectedPassiveChanges.value.filter((change) => change.action === 'CONFLICT').length
-}))
-
-const canConfirmSync = computed(() => {
-  if (syncDirection.value === 'pull') return syncPreviewLoaded.value && selectedSyncRecords.value.length > 0
-  return passivePreviewLoaded.value && selectedPassiveChanges.value.length > 0
-})
-
-const syncPreviewButtonText = computed(() => {
-  if (syncing.value) return syncDirection.value === 'pull' ? '读取中...' : '预检中...'
-  if (syncDirection.value === 'pull') return syncPreviewLoaded.value ? '重新获取预览' : '获取预览'
-  return passivePreviewLoaded.value ? '重新预检' : '获取预检'
-})
-
-const syncConfirmButtonText = computed(() => {
-  if (vaultStore.saving || syncing.value) return '写入中...'
-  if (syncDirection.value === 'pull') return `同步选中 ${selectedSyncRecords.value.length} 条`
-  return `确认选中 ${selectedPassiveChanges.value.length} 条`
-})
-
-const syncConfirmDescription = computed(() => {
-  if (syncDirection.value === 'pull') {
-    return `将写入选中的 ${syncConfirmStats.value.total} 条记录。`
-  }
-
-  return `将向 MyApp 确认选中的 ${passiveConfirmStats.value.total} 条变更。`
-})
-
-const syncConfirmSummaryItems = computed(() => {
-  if (syncDirection.value === 'pull') {
-    return [
-      { label: '新增', count: syncConfirmStats.value.createCount },
-      { label: '更新', count: syncConfirmStats.value.updateCount }
-    ]
-  }
-
-  return [
-    { label: '新增', count: passiveConfirmStats.value.createCount },
-    { label: '更新', count: passiveConfirmStats.value.updateCount },
-    { label: '冲突', count: passiveConfirmStats.value.conflictCount }
-  ]
-})
-
 onMounted(async () => {
   await vaultStore.fetchEntries()
   await nextTick()
@@ -1073,24 +612,12 @@ function countAccountsByCategory(category: string) {
   return accounts.filter((item) => getAccountCategoryLabel(item) === category).length
 }
 
-function countSyncByType(type: VaultRecordType | 'all') {
-  return syncTypeCounts.value[type] || 0
-}
-
-function countSyncAccountsByCategory(category: string) {
-  if (category === 'all') {
-    return syncAccountCategoryCounts.value.reduce((total, item) => total + item.count, 0)
-  }
-  return syncAccountCategoryCounts.value.find((item) => item.category === category)?.count || 0
-}
-
 function switchTab(type: VaultRecordType) {
   activeTab.value = type
   selectedItemId.value = null
   passwordVisible.value = false
   editingId.value = null
   editing.value = false
-  showSyncPanel.value = false
   accountKindFilter.value = 'all'
   accountCategoryFilter.value = 'all'
   resetForm(type)
@@ -1214,13 +741,6 @@ function getAccountDisplayType(item: Extract<VaultRecord, { type: 'account' }>) 
   return `${getAccountKindLabel(item)} · ${getAccountCategoryLabel(item)}`
 }
 
-function getRecordSubtitle(item: VaultRecord) {
-  if (item.type === 'account') {
-    return [getAccountDisplayType(item), item.username || item.url || '无账号'].filter(Boolean).join(' · ')
-  }
-  return item.detail || item.summary || '无详情'
-}
-
 function getListRecordSubtitle(item: VaultRecord) {
   // 账户显示类型描述（普通/GPT + 分类），便于区分同一邮箱的多条账户
   if (item.type === 'account') return getAccountDisplayType(item)
@@ -1342,7 +862,6 @@ function startCreate(type: VaultRecordType) {
       form.category = accountCategoryFilter.value
     }
   }
-  showSyncPanel.value = false
   editingId.value = null
   editing.value = true
 }
@@ -1350,7 +869,6 @@ function startCreate(type: VaultRecordType) {
 function startEdit(item: VaultRecord) {
   fillForm(item)
   activeTab.value = item.type
-  showSyncPanel.value = false
   editingId.value = item.id || null
   editing.value = true
 }
@@ -1358,7 +876,6 @@ function startEdit(item: VaultRecord) {
 function selectItem(item: VaultRecord) {
   selectedItemId.value = item.id || null
   editing.value = false
-  showSyncPanel.value = false
   passwordVisible.value = false
 }
 
@@ -1366,33 +883,6 @@ function cancelEdit() {
   editing.value = false
   editingId.value = null
   resetForm(activeTab.value)
-}
-
-function startSync() {
-  editing.value = false
-  editingId.value = null
-  passwordVisible.value = false
-  showSyncPanel.value = true
-  syncMessage.value = ''
-  syncError.value = ''
-}
-
-function cancelSync() {
-  showSyncPanel.value = false
-  syncConfirmVisible.value = false
-  syncMessage.value = ''
-  syncError.value = ''
-  resetSyncPreview()
-  resetPassivePreview()
-}
-
-function setSyncDirection(direction: SyncDirection) {
-  if (syncDirection.value === direction) return
-
-  syncDirection.value = direction
-  syncConfirmVisible.value = false
-  syncMessage.value = ''
-  syncError.value = ''
 }
 
 function getEditingRecord() {
@@ -1432,549 +922,6 @@ function buildRecordFromForm(): VaultRecord {
     note: form.note,
     category: form.accountKind === 'normal' ? form.category : '',
     status: form.accountKind === 'gpt' ? editingAccount?.status : undefined
-  }
-}
-
-function resetSyncPreview() {
-  selectingAllSync.value = false
-  syncConfirmVisible.value = false
-  syncPreviewLoaded.value = false
-  syncPreviewRecords.value = []
-  selectedSyncKeys.value = []
-  selectedSyncRecordsByKey.value = {}
-  syncTypeFilter.value = 'all'
-  syncAccountCategoryFilter.value = 'all'
-  syncPage.value = 1
-  syncFilteredTotal.value = 0
-  syncTypeCounts.value = {
-    all: 0,
-    account: 0,
-    note: 0
-  }
-  syncAccountCategoryCounts.value = []
-  syncCurrentPageExistingCount.value = 0
-}
-
-function resetPassivePreview() {
-  passivePreviewLoaded.value = false
-  passiveChanges.value = []
-  passiveSummary.value = {}
-  passiveActionFilter.value = 'all'
-  selectedPassiveKeys.value = []
-  selectedPassiveChangesByKey.value = {}
-}
-
-function getSyncRecordKey(record: VaultRecord, index = 0) {
-  if (record.source?.system && record.source.type && record.source.id) {
-    return `${record.source.system}:${record.source.type}:${record.source.id}`
-  }
-
-  return `${record.type}:${getRecordTitle(record)}:${index}`
-}
-
-function getMyAppSourceIdVariants(source: VaultRecord['source']) {
-  if (source?.system !== 'myapp' || !source.id) return []
-
-  const variants = new Set([source.id])
-  if (source.id.startsWith('CODE_ACCOUNT:')) {
-    variants.add(source.id.slice('CODE_ACCOUNT:'.length))
-  }
-  if (source.id.startsWith('PERSONAL_ACCOUNT:')) {
-    variants.add(source.id.slice('PERSONAL_ACCOUNT:'.length))
-  }
-  const hasKnownAccountPrefix = source.id.startsWith('CODE_ACCOUNT:') || source.id.startsWith('PERSONAL_ACCOUNT:')
-  if (source.type === 'CODE_ACCOUNT' && !hasKnownAccountPrefix) {
-    variants.add(`CODE_ACCOUNT:${source.id}`)
-  }
-  if ((source.type === 'PERSONAL_ACCOUNT' || source.type === 'ACCOUNT') && !hasKnownAccountPrefix) {
-    variants.add(`PERSONAL_ACCOUNT:${source.id}`)
-  }
-
-  return Array.from(variants)
-}
-
-function myAppSourceTypesCompatible(left: VaultRecord['source'], right: VaultRecord['source']) {
-  if (!left || !right) return false
-  if (left.type === right.type) return true
-
-  const accountTypes = ['ACCOUNT', 'CODE_ACCOUNT', 'PERSONAL_ACCOUNT']
-  return accountTypes.includes(left.type)
-    && accountTypes.includes(right.type)
-    && (left.type === 'ACCOUNT' || right.type === 'ACCOUNT')
-}
-
-function syncSourcesMatch(left: VaultRecord['source'], right: VaultRecord['source']) {
-  if (!left || !right) return false
-  if (left.system !== right.system || !myAppSourceTypesCompatible(left, right)) return false
-
-  const leftIds = getMyAppSourceIdVariants(left)
-  const rightIds = getMyAppSourceIdVariants(right)
-  return leftIds.some((id) => rightIds.includes(id))
-}
-
-function findExistingSyncRecord(record: VaultRecord) {
-  if (!record.source) return null
-  return vaultStore.records.find((item) => syncSourcesMatch(item.source, record.source)) || null
-}
-
-function isExistingSyncRecord(record: VaultRecord) {
-  return Boolean(findExistingSyncRecord(record))
-}
-
-function getExistingSyncRecordKeys(records: VaultRecord[]) {
-  const keys = records
-    .map((record, index) => (isExistingSyncRecord(record) ? getSyncRecordKey(record, index) : ''))
-    .filter((key) => key)
-
-  return Array.from(new Set(keys))
-}
-
-function syncPreviewRequestBody(overrides: Partial<{ page: number; pageSize: number }> = {}) {
-  return {
-    type: syncTypeFilter.value,
-    accountCategory: syncTypeFilter.value === 'account' ? syncAccountCategoryFilter.value : 'all',
-    page: overrides.page ?? syncPage.value,
-    pageSize: overrides.pageSize ?? syncPageSize
-  }
-}
-
-function addSelectedSyncRecord(item: { key: string; record: VaultRecord }) {
-  if (!selectedSyncKeys.value.includes(item.key)) {
-    selectedSyncKeys.value = [...selectedSyncKeys.value, item.key]
-  }
-
-  selectedSyncRecordsByKey.value = {
-    ...selectedSyncRecordsByKey.value,
-    [item.key]: item.record
-  }
-}
-
-function removeSelectedSyncRecord(key: string) {
-  const nextRecords = { ...selectedSyncRecordsByKey.value }
-  delete nextRecords[key]
-  selectedSyncRecordsByKey.value = nextRecords
-  selectedSyncKeys.value = selectedSyncKeys.value.filter((item) => item !== key)
-}
-
-function toggleSyncRecord(item: { key: string; record: VaultRecord }) {
-  if (selectedSyncKeys.value.includes(item.key)) {
-    removeSelectedSyncRecord(item.key)
-    return
-  }
-
-  addSelectedSyncRecord(item)
-}
-
-function clearAllSyncRecords() {
-  syncConfirmVisible.value = false
-  selectedSyncKeys.value = []
-  selectedSyncRecordsByKey.value = {}
-}
-
-function getPassiveChangeKey(change: PassiveSyncChange, index: number) {
-  return `${change.type}:${change.sourceId}:${change.action}:${index}`
-}
-
-function isPassiveSelectable(change: PassiveSyncChange) {
-  return change.action === 'CREATE' || change.action === 'UPDATE' || change.action === 'CONFLICT'
-}
-
-function addSelectedPassiveChange(item: { key: string; change: PassiveSyncChange }) {
-  if (!selectedPassiveKeys.value.includes(item.key)) {
-    selectedPassiveKeys.value = [...selectedPassiveKeys.value, item.key]
-  }
-
-  selectedPassiveChangesByKey.value = {
-    ...selectedPassiveChangesByKey.value,
-    [item.key]: item.change
-  }
-}
-
-function removeSelectedPassiveChange(key: string) {
-  const nextChanges = { ...selectedPassiveChangesByKey.value }
-  delete nextChanges[key]
-  selectedPassiveChangesByKey.value = nextChanges
-  selectedPassiveKeys.value = selectedPassiveKeys.value.filter((item) => item !== key)
-}
-
-function togglePassiveChange(item: { key: string; change: PassiveSyncChange }) {
-  if (!isPassiveSelectable(item.change)) return
-
-  if (selectedPassiveKeys.value.includes(item.key)) {
-    removeSelectedPassiveChange(item.key)
-    return
-  }
-
-  addSelectedPassiveChange(item)
-}
-
-function selectAllPassiveChanges() {
-  selectableFilteredPassiveChanges.value.forEach((item) => addSelectedPassiveChange(item))
-}
-
-function clearPassiveChanges() {
-  syncConfirmVisible.value = false
-  selectedPassiveKeys.value = []
-  selectedPassiveChangesByKey.value = {}
-}
-
-function countPassiveByAction(action: PassiveActionFilter) {
-  if (action === 'all') return passiveChanges.value.length
-  return passiveChanges.value.filter((change) => change.action === action).length
-}
-
-function getPassiveActionLabel(action: string) {
-  const labels: Record<string, string> = {
-    CREATE: '新增',
-    UPDATE: '更新',
-    CONFLICT: '冲突',
-    UNSUPPORTED: '不可写'
-  }
-  return labels[action] || action
-}
-
-function getPassiveActionClass(action: string) {
-  return {
-    update: action === 'UPDATE',
-    conflict: action === 'CONFLICT',
-    disabled: action === 'UNSUPPORTED'
-  }
-}
-
-function getPassiveTypeLabel(type: string) {
-  if (type === 'ACCOUNT') return '账号'
-  if (type === 'NOTE') return '记录'
-  return type
-}
-
-function getPassiveIncomingFields(change: PassiveSyncChange) {
-  const incoming = change.incoming && typeof change.incoming === 'object'
-    ? change.incoming as Record<string, unknown>
-    : {}
-  const fields = incoming.fields && typeof incoming.fields === 'object'
-    ? incoming.fields as Record<string, unknown>
-    : {}
-  return fields
-}
-
-function getPassiveAccountKind(change: PassiveSyncChange): VaultAccountKind | '' {
-  if (change.type !== 'ACCOUNT') return ''
-  const fields = getPassiveIncomingFields(change)
-  return String(fields.accountSource || '').toUpperCase() === 'CODE_ACCOUNT' ? 'gpt' : 'normal'
-}
-
-function getPassiveAccountKindLabel(change: PassiveSyncChange) {
-  return getPassiveAccountKind(change) === 'gpt' ? 'GPT 账户' : '普通账户'
-}
-
-function getPassiveAccountCategory(change: PassiveSyncChange) {
-  if (getPassiveAccountKind(change) !== 'normal') return ''
-  const fields = getPassiveIncomingFields(change)
-  return String(fields.accountType || '其他')
-}
-
-function getPassiveChangeTitle(change: PassiveSyncChange) {
-  const fields = getPassiveIncomingFields(change)
-  if (change.type === 'ACCOUNT') {
-    return String(fields.account || change.sourceId || '未命名账号')
-  }
-  return String(fields.title || fields.summary || change.sourceId || '未命名记录')
-}
-
-function getPassiveChangeSubtitle(change: PassiveSyncChange) {
-  const changedFields = Array.isArray(change.changedFields) && change.changedFields.length > 0
-    ? change.changedFields.join(', ')
-    : ''
-  return [
-    change.matchReason || '',
-    changedFields,
-    change.message || change.error || ''
-  ].filter(Boolean).join(' · ') || change.sourceId
-}
-
-function setSyncTypeFilter(type: VaultRecordType | 'all') {
-  if (syncTypeFilter.value === type) return
-
-  syncTypeFilter.value = type
-  syncAccountCategoryFilter.value = 'all'
-  syncPage.value = 1
-
-  if (syncPreviewLoaded.value) {
-    void handleMyAppPreview(false)
-  }
-}
-
-function setSyncAccountCategoryFilter(category: string) {
-  if (syncAccountCategoryFilter.value === category) return
-
-  syncAccountCategoryFilter.value = category
-  syncPage.value = 1
-
-  if (syncPreviewLoaded.value) {
-    void handleMyAppPreview(false)
-  }
-}
-
-function goSyncPage(page: number) {
-  const nextPage = Math.min(Math.max(Math.trunc(page), 1), syncPageCount.value)
-  if (nextPage === syncPage.value) return
-
-  syncPage.value = nextPage
-  if (syncPreviewLoaded.value) {
-    void handleMyAppPreview(false)
-  }
-}
-
-function handleSyncPageInput(event: Event) {
-  const input = event.target as HTMLInputElement
-  const nextPage = Number(input.value)
-  if (!Number.isFinite(nextPage)) {
-    input.value = String(syncPage.value)
-    return
-  }
-
-  goSyncPage(nextPage)
-  input.value = String(syncPage.value)
-}
-
-function applySyncPreviewData(data: SyncPreviewResponse, resetSelection: boolean) {
-  const previewRecords = data.records || []
-  const existingKeys = getExistingSyncRecordKeys(previewRecords)
-
-  if (resetSelection) {
-    selectedSyncKeys.value = []
-    selectedSyncRecordsByKey.value = {}
-  }
-
-  syncPreviewRecords.value = previewRecords
-  syncPreviewLoaded.value = true
-  syncTypeCounts.value = data.counts?.types || {
-    all: data.counts?.records || previewRecords.length,
-    account: 0,
-    note: 0
-  }
-  syncAccountCategoryCounts.value = data.counts?.accountCategories || []
-  syncFilteredTotal.value = data.pagination?.total ?? previewRecords.length
-  syncPage.value = data.pagination?.page || syncPage.value
-  syncCurrentPageExistingCount.value = existingKeys.length
-
-  syncPreviewItems.value.forEach((item) => {
-    if (existingKeys.includes(item.key)) {
-      addSelectedSyncRecord(item)
-    }
-  })
-}
-
-async function fetchMyAppPreviewPage(body = syncPreviewRequestBody()) {
-  const response = await fetch('/api/integrations/myapp/sync', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(body)
-  })
-  const data = await response.json() as SyncPreviewResponse
-
-  if (!response.ok || !data.success || !data.records) {
-    throw new Error(data.error || 'MyApp 同步失败')
-  }
-
-  return data
-}
-
-function addSyncPreviewRecords(records: VaultRecord[]) {
-  records.forEach((record) => {
-    addSelectedSyncRecord({
-      record,
-      key: getSyncRecordKey(record)
-    })
-  })
-}
-
-async function selectAllFilteredSyncRecords() {
-  if (!syncPreviewLoaded.value || selectingAllSync.value) return
-
-  selectingAllSync.value = true
-  syncMessage.value = ''
-  syncError.value = ''
-
-  try {
-    const firstPage = await fetchMyAppPreviewPage(syncPreviewRequestBody({ page: 1, pageSize: syncPageSize }))
-    addSyncPreviewRecords(firstPage.records || [])
-
-    const totalPages = firstPage.pagination?.totalPages || 1
-    for (let page = 2; page <= totalPages; page += 1) {
-      const data = await fetchMyAppPreviewPage(syncPreviewRequestBody({ page, pageSize: syncPageSize }))
-      addSyncPreviewRecords(data.records || [])
-    }
-
-    syncMessage.value = `已全选当前筛选条件下 ${firstPage.pagination?.total || selectedSyncRecords.value.length} 条记录`
-  } catch (error) {
-    syncError.value = error instanceof Error ? error.message : 'MyApp 同步失败'
-  } finally {
-    selectingAllSync.value = false
-  }
-}
-
-async function handleMyAppPreview(resetSelection = true) {
-  syncing.value = true
-  syncConfirmVisible.value = false
-  syncMessage.value = ''
-  syncError.value = ''
-
-  try {
-    const data = await fetchMyAppPreviewPage()
-    applySyncPreviewData(data, resetSelection)
-
-    syncMessage.value = syncFilteredTotal.value > 0
-      ? `已获取 ${syncFilteredTotal.value} 条记录，本页自动选中 ${syncCurrentPageExistingCount.value} 条已有记录`
-      : 'MyApp 暂无可同步记录'
-  } catch (error) {
-    syncError.value = error instanceof Error ? error.message : 'MyApp 同步失败'
-  } finally {
-    syncing.value = false
-  }
-}
-
-function normalizePassiveChanges(data: PassivePreviewResponse) {
-  if (Array.isArray(data.changes)) return data.changes
-  return [
-    ...(Array.isArray(data.notes) ? data.notes : []),
-    ...(Array.isArray(data.accounts) ? data.accounts : [])
-  ]
-}
-
-async function handlePassivePreview() {
-  syncing.value = true
-  syncConfirmVisible.value = false
-  syncMessage.value = ''
-  syncError.value = ''
-
-  try {
-    const response = await fetch('/api/integrations/myapp/passive/preview', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        records: vaultStore.records
-      })
-    })
-    const data = await response.json() as PassivePreviewResponse
-
-    if (!response.ok || !data.success) {
-      throw new Error(data.error || 'MyApp 被动同步预检失败')
-    }
-
-    passiveChanges.value = normalizePassiveChanges(data)
-    passiveSummary.value = data.summary || {}
-    passivePreviewLoaded.value = true
-    passiveActionFilter.value = 'all'
-    clearPassiveChanges()
-    syncMessage.value = passiveChanges.value.length > 0
-      ? `预检完成：发现 ${passiveChanges.value.length} 条变更`
-      : '预检完成：暂无需要同步的变更'
-  } catch (error) {
-    syncError.value = error instanceof Error ? error.message : 'MyApp 被动同步预检失败'
-  } finally {
-    syncing.value = false
-  }
-}
-
-function handleSyncPreviewAction() {
-  if (syncDirection.value === 'pull') {
-    void handleMyAppPreview(true)
-    return
-  }
-
-  void handlePassivePreview()
-}
-
-function openSyncConfirm() {
-  if (syncDirection.value === 'pull') {
-    if (selectedSyncRecords.value.length === 0) {
-      syncError.value = '请选择要同步的记录'
-      return
-    }
-  } else if (selectedPassiveChanges.value.length === 0) {
-    syncError.value = '请选择要确认的变更'
-    return
-  }
-
-  syncConfirmVisible.value = true
-}
-
-function closeSyncConfirm() {
-  if (vaultStore.saving || syncing.value) return
-  syncConfirmVisible.value = false
-}
-
-async function executeMyAppSync() {
-  if (syncDirection.value === 'push') {
-    await executePassiveSync()
-    return
-  }
-
-  const records = selectedSyncRecords.value
-  if (records.length === 0) {
-    syncConfirmVisible.value = false
-    syncError.value = '请选择要同步的记录'
-    return
-  }
-
-  syncMessage.value = ''
-  syncError.value = ''
-
-  const result = await vaultStore.syncRecords(records)
-  syncConfirmVisible.value = false
-  syncMessage.value = `同步完成：新增 ${result.created} 条，更新 ${result.updated} 条，失败 ${result.failed} 条`
-  selectedSyncKeys.value = []
-  selectedSyncRecordsByKey.value = {}
-  activeTab.value = vaultStore.visibleTabs[0] || 'account'
-  selectedItemId.value = filteredItems.value[0]?.id || null
-}
-
-async function executePassiveSync() {
-  const changes = selectedPassiveChanges.value
-  if (changes.length === 0) {
-    syncConfirmVisible.value = false
-    syncError.value = '请选择要确认的变更'
-    return
-  }
-
-  syncing.value = true
-  syncMessage.value = ''
-  syncError.value = ''
-
-  try {
-    const response = await fetch('/api/integrations/myapp/passive/confirm', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        changes
-      })
-    })
-    const data = await response.json() as PassivePreviewResponse
-
-    if (!response.ok || !data.success) {
-      throw new Error(data.error || 'MyApp 被动同步确认失败')
-    }
-
-    passiveChanges.value = normalizePassiveChanges(data)
-    passiveSummary.value = data.summary || passiveSummary.value
-    selectedPassiveKeys.value = []
-    selectedPassiveChangesByKey.value = {}
-    syncConfirmVisible.value = false
-    syncMessage.value = `确认完成：已提交 ${changes.length} 条变更`
-  } catch (error) {
-    syncError.value = error instanceof Error ? error.message : 'MyApp 被动同步确认失败'
-  } finally {
-    syncing.value = false
   }
 }
 
@@ -2435,17 +1382,6 @@ function generatePassword() {
   margin: 0 auto;
 }
 
-.vault-sync-form {
-  width: min(760px, 100%);
-  height: 100%;
-  min-height: 0;
-}
-
-.vault-sync-form > h3,
-.vault-sync-form .vault-import-summary {
-  flex-shrink: 0;
-}
-
 .vault-preview-title {
   display: flex;
   align-items: center;
@@ -2563,13 +1499,6 @@ function generatePassword() {
   gap: var(--spacing-sm);
 }
 
-.vault-sync-form .vault-form-actions {
-  flex-shrink: 0;
-  margin-top: 0;
-  padding-top: var(--spacing-sm);
-  border-top: 1px solid rgba(15, 23, 42, 0.08);
-}
-
 .vault-drawer-backdrop {
   position: absolute;
   inset: 0;
@@ -2636,97 +1565,6 @@ function generatePassword() {
     linear-gradient(180deg, rgba(248, 250, 252, 0.78), rgba(248, 250, 252, 0.98) 34%);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-}
-
-.vault-confirm-backdrop {
-  position: absolute;
-  inset: 0;
-  z-index: 8;
-  padding: var(--spacing-lg);
-  background: rgba(15, 23, 42, 0.24);
-  backdrop-filter: blur(7px);
-  -webkit-backdrop-filter: blur(7px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.vault-confirm-card {
-  width: min(430px, 100%);
-  padding: var(--spacing-lg);
-  border: 1px solid rgba(255, 255, 255, 0.52);
-  border-radius: var(--radius-lg);
-  background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.98), rgba(248, 250, 252, 0.94));
-  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28);
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-md);
-}
-
-.vault-confirm-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 16px;
-  color: #ffffff;
-  background: linear-gradient(135deg, #2563eb, #7c3aed);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 16px 34px rgba(37, 99, 235, 0.28);
-}
-
-.vault-confirm-content {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
-}
-
-.vault-confirm-content h3 {
-  color: #111827;
-  font-size: 22px;
-  font-weight: 780;
-}
-
-.vault-confirm-content p {
-  color: #4b5563;
-  font-size: 14px;
-  line-height: 1.6;
-}
-
-.vault-confirm-summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: var(--spacing-sm);
-}
-
-.vault-confirm-summary span {
-  min-height: 74px;
-  padding: 12px;
-  border-radius: var(--radius-md);
-  background: rgba(15, 23, 42, 0.05);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 4px;
-}
-
-.vault-confirm-summary small {
-  color: #6b7280;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.vault-confirm-summary strong {
-  color: #1d4ed8;
-  font-size: 24px;
-  font-weight: 850;
-}
-
-.vault-confirm-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--spacing-sm);
 }
 
 .vault-copy-toast {
@@ -2818,215 +1656,9 @@ function generatePassword() {
   background: transparent;
 }
 
-.vault-import-summary {
-  min-height: 38px;
-  padding: 0 12px;
-  border-radius: var(--radius-md);
-  background: rgba(15, 23, 42, 0.05);
-  color: #374151;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-md);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.vault-import-summary strong {
-  color: #dc2626;
-  font-weight: 700;
-}
-
-.vault-sync-mode {
-  flex-shrink: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--spacing-xs);
-}
-
-.vault-sync-tools {
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
-}
-
-.vault-sync-filter {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--spacing-xs);
-}
-
-.vault-sync-categories {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-xs);
-  max-height: 88px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  padding-bottom: 2px;
-  scrollbar-width: none;
-}
-
-.vault-sync-categories::-webkit-scrollbar {
-  display: none;
-}
-
 .vault-tab.compact {
   height: 34px;
   font-size: 12px;
-}
-
-.vault-sync-actions {
-  display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: var(--spacing-sm);
-}
-
-.vault-sync-list {
-  flex: 1 1 220px;
-  min-height: 160px;
-  max-height: none;
-  padding: 4px;
-  border-radius: var(--radius-md);
-  background: rgba(15, 23, 42, 0.04);
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: var(--vault-scrollbar-thumb) transparent;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.vault-sync-list::-webkit-scrollbar {
-  width: 8px;
-}
-
-.vault-sync-list::-webkit-scrollbar-track {
-  margin: 8px 0;
-  border-radius: 999px;
-  background: var(--vault-scrollbar-track);
-}
-
-.vault-sync-list::-webkit-scrollbar-thumb {
-  min-height: 44px;
-  border: 2px solid transparent;
-  border-radius: 999px;
-  background: var(--vault-scrollbar-thumb);
-  background-clip: padding-box;
-}
-
-.vault-sync-list::-webkit-scrollbar-thumb:hover {
-  background: var(--vault-scrollbar-thumb-hover);
-  background-clip: padding-box;
-}
-
-.vault-sync-item {
-  min-height: 62px;
-  padding: 10px;
-  border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.54);
-  display: grid;
-  grid-template-columns: 18px 38px minmax(0, 1fr) auto auto auto;
-  align-items: center;
-  gap: 10px;
-  cursor: pointer;
-}
-
-.vault-sync-item:hover {
-  background: rgba(37, 99, 235, 0.08);
-}
-
-.vault-sync-item.passive {
-  grid-template-columns: 18px 38px minmax(0, 1fr) auto auto auto;
-}
-
-.vault-sync-item.disabled {
-  cursor: not-allowed;
-  opacity: 0.62;
-}
-
-.vault-sync-item.disabled:hover {
-  background: rgba(255, 255, 255, 0.54);
-}
-
-.vault-sync-item input {
-  width: 16px;
-  height: 16px;
-  accent-color: #2563eb;
-}
-
-.vault-sync-badge {
-  min-width: 42px;
-  padding: 4px 8px;
-  border-radius: 999px;
-  background: rgba(37, 99, 235, 0.1);
-  color: #1d4ed8;
-  font-size: 12px;
-  font-weight: 800;
-  text-align: center;
-}
-
-.vault-sync-badge.update {
-  background: rgba(245, 158, 11, 0.16);
-  color: #b45309;
-}
-
-.vault-sync-badge.conflict {
-  background: rgba(220, 38, 38, 0.12);
-  color: #b91c1c;
-}
-
-.vault-sync-badge.gpt {
-  background: rgba(124, 58, 237, 0.12);
-  color: #6d28d9;
-}
-
-.vault-sync-badge.disabled {
-  background: rgba(107, 114, 128, 0.12);
-  color: #6b7280;
-}
-
-.vault-sync-badge.category {
-  background: rgba(15, 23, 42, 0.08);
-  color: #374151;
-}
-
-.vault-sync-pagination {
-  flex-shrink: 0;
-  min-height: 38px;
-  padding: 0 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: var(--spacing-sm);
-}
-
-.vault-sync-pagination span {
-  color: #6b7280;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.vault-sync-page-jump {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.vault-sync-page-jump input {
-  width: 68px;
-  height: 34px;
-  padding: 0 8px;
-  border: 1px solid rgba(15, 23, 42, 0.1);
-  border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.66);
-  color: #111827;
-  font-weight: 800;
-  text-align: center;
 }
 
 .vault-error {
@@ -3034,14 +1666,6 @@ function generatePassword() {
   margin: 0;
   color: #dc2626;
   font-size: 13px;
-}
-
-.vault-success {
-  flex-shrink: 0;
-  margin: 0;
-  color: #059669;
-  font-size: 13px;
-  font-weight: 700;
 }
 
 .vault-empty {
@@ -3074,10 +1698,6 @@ function generatePassword() {
   -webkit-backdrop-filter: blur(3px);
 }
 
-:global(.theme-cyberpunk) .vault-confirm-backdrop {
-  background: rgba(10, 14, 39, 0.48);
-}
-
 :global(.theme-cyberpunk) .vault-edit-drawer {
   background:
     linear-gradient(180deg, rgba(10, 14, 39, 0.98), rgba(16, 20, 52, 0.96));
@@ -3089,30 +1709,6 @@ function generatePassword() {
 :global(.theme-cyberpunk) .vault-edit-drawer .vault-form-actions {
   background:
     linear-gradient(180deg, rgba(10, 14, 39, 0.74), rgba(10, 14, 39, 0.98) 34%);
-}
-
-:global(.theme-cyberpunk) .vault-confirm-card {
-  border-color: rgba(0, 255, 255, 0.32);
-  background:
-    linear-gradient(180deg, rgba(10, 14, 39, 0.98), rgba(16, 20, 52, 0.96));
-  box-shadow:
-    0 24px 58px rgba(0, 0, 0, 0.42),
-    0 0 22px rgba(0, 255, 255, 0.18);
-}
-
-:global(.theme-cyberpunk) .vault-confirm-content h3,
-:global(.theme-cyberpunk) .vault-confirm-summary strong {
-  color: #00ffff;
-}
-
-:global(.theme-cyberpunk) .vault-confirm-content p,
-:global(.theme-cyberpunk) .vault-confirm-summary small {
-  color: rgba(0, 255, 255, 0.72);
-}
-
-:global(.theme-cyberpunk) .vault-confirm-summary span {
-  background: rgba(0, 255, 255, 0.08);
-  border: 1px solid rgba(0, 255, 255, 0.22);
 }
 
 :global(.theme-cyberpunk) .vault-copy-toast {
@@ -3138,13 +1734,9 @@ function generatePassword() {
 :global(.theme-cyberpunk) .vault-category-editor,
 :global(.theme-cyberpunk) .vault-data-row,
 :global(.theme-cyberpunk) .vault-note,
-:global(.theme-cyberpunk) .vault-import-summary,
-:global(.theme-cyberpunk) .vault-sync-list,
-:global(.theme-cyberpunk) .vault-sync-item,
 :global(.theme-cyberpunk) .vault-field input,
 :global(.theme-cyberpunk) .vault-field textarea,
-:global(.theme-cyberpunk) .vault-password-input,
-:global(.theme-cyberpunk) .vault-sync-page-jump input {
+:global(.theme-cyberpunk) .vault-password-input {
   background: rgba(0, 255, 255, 0.08);
   border-color: rgba(0, 255, 255, 0.32);
   color: #00ffff;
@@ -3162,8 +1754,7 @@ function generatePassword() {
 :global(.theme-cyberpunk) .vault-eye-button,
 :global(.theme-cyberpunk) .vault-field input,
 :global(.theme-cyberpunk) .vault-field textarea,
-:global(.theme-cyberpunk) .vault-search input,
-:global(.theme-cyberpunk) .vault-sync-page-jump input {
+:global(.theme-cyberpunk) .vault-search input {
   color: #00ffff;
 }
 
@@ -3171,49 +1762,16 @@ function generatePassword() {
 :global(.theme-cyberpunk) .vault-category-chip.active,
 :global(.theme-cyberpunk) .vault-category-editor button:hover:not(:disabled),
 :global(.theme-cyberpunk) .vault-item:hover,
-:global(.theme-cyberpunk) .vault-item.active,
-:global(.theme-cyberpunk) .vault-sync-item:hover {
+:global(.theme-cyberpunk) .vault-item.active {
   background: rgba(255, 0, 255, 0.14);
-}
-
-:global(.theme-cyberpunk) .vault-sync-item.disabled:hover {
-  background: rgba(0, 255, 255, 0.08);
-}
-
-:global(.theme-cyberpunk) .vault-sync-badge {
-  background: rgba(0, 255, 255, 0.14);
-  color: #00ffff;
-}
-
-:global(.theme-cyberpunk) .vault-sync-badge.update {
-  background: rgba(250, 204, 21, 0.18);
-  color: #fde68a;
-}
-
-:global(.theme-cyberpunk) .vault-sync-badge.conflict {
-  background: rgba(255, 0, 255, 0.18);
-  color: #ff9df5;
-}
-
-:global(.theme-cyberpunk) .vault-sync-badge.gpt {
-  background: rgba(255, 0, 255, 0.16);
-  color: #ff9df5;
-}
-
-:global(.theme-cyberpunk) .vault-sync-badge.category,
-:global(.theme-cyberpunk) .vault-sync-badge.disabled {
-  background: rgba(0, 255, 255, 0.08);
-  color: rgba(0, 255, 255, 0.72);
 }
 
 :global(.theme-cyberpunk) .vault-header p,
 :global(.theme-cyberpunk) .vault-muted,
 :global(.theme-cyberpunk) .vault-field span,
-:global(.theme-cyberpunk) .vault-sync-pagination span,
 :global(.theme-cyberpunk) .vault-item-main small,
 :global(.theme-cyberpunk) .vault-preview-title small,
 :global(.theme-cyberpunk) .vault-data-row span,
-:global(.theme-cyberpunk) .vault-import-summary,
 :global(.theme-cyberpunk) .vault-empty,
 :global(.theme-cyberpunk) .vault-tab-settings label {
   color: rgba(0, 255, 255, 0.72);
@@ -3254,14 +1812,6 @@ function generatePassword() {
     padding: var(--spacing-sm) var(--spacing-md) var(--spacing-md);
   }
 
-  .vault-confirm-backdrop {
-    padding: var(--spacing-md);
-  }
-
-  .vault-confirm-card {
-    padding: var(--spacing-md);
-  }
-
   .vault-list-panel {
     border-right: 0;
     border-bottom: 1px solid rgba(15, 23, 42, 0.08);
@@ -3277,19 +1827,6 @@ function generatePassword() {
 
   .vault-data-row span {
     grid-column: 1 / -1;
-  }
-
-  .vault-sync-list {
-    min-height: 120px;
-  }
-
-  .vault-sync-item,
-  .vault-sync-item.passive {
-    grid-template-columns: 18px 38px minmax(0, 1fr);
-  }
-
-  .vault-sync-badge {
-    justify-self: start;
   }
 }
 </style>
