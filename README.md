@@ -245,7 +245,7 @@ MCP 端点：
 
 管理员登录和隐私模式都使用服务端签名的 `HttpOnly` Cookie，会话密钥不会写入 localStorage 或 sessionStorage。
 
-随身记录另提供只读同步接口 `POST /api/vault/export`：通过 `X-Vault-Password` 请求头传入主密码 UTF-8 字节的标准 Base64，不需要 Token 或 Cookie。后端先验证主密码与 `VAULT_MASTER_PASSWORD_VERIFIER` 匹配，再解密并返回与明文 JSON 导出一致的 `schemaVersion`、`exportedAt`、`entries`。校验值未配置时接口关闭；详见[随身记录同步接口](docs/VAULT_EXPORT.md)。
+随身记录另提供只读同步接口 `POST /api/vault/export`：通过 `X-Vault-Password` 请求头传入主密码 UTF-8 字节的标准 Base64，不需要 Token、Cookie 或新增环境变量。后端先解密首条密文验证主密码，再解密其余记录，返回与明文 JSON 导出一致的 `schemaVersion`、`exportedAt`、`entries`；详见[随身记录同步接口](docs/VAULT_EXPORT.md)。
 
 管理员令牌、隐私密码、公开自动解析和图标代理均有 D1 轻量限流保护。MCP 使用独立高熵 Bearer Token，日志不会记录 Token、预览凭证或网页正文。
 

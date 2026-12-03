@@ -1,10 +1,10 @@
 import { consumeRateLimit, getVaultEntries } from '../../db'
 import { createErrorResponse, createRateLimitKey, createRateLimitResponse, HttpError } from '../../security'
-import { decryptVaultExport, readVaultPassword, verifyVaultPassword } from '../../services/vault-export'
+import { decryptVaultEntry, readVaultPassword } from '../../services/vault-export'
+import { createVaultExport } from '../../../shared/vault-export'
 
 interface Env {
   DB: D1Database
-  VAULT_MASTER_PASSWORD_VERIFIER?: string
 }
 
 const exportRateLimit = { limit: 10, windowMs: 60 * 1000, blockMs: 60 * 1000 }
@@ -14,26 +14,28 @@ async function handleExport(request: Request, env: Env) {
     return Response.json({ success: false, error: '仅支持 POST 请求' }, { status: 405, headers: { Allow: 'POST' } })
   }
 
-  const verifier = env.VAULT_MASTER_PASSWORD_VERIFIER || ''
-  if (!verifier) throw new HttpError(503, '未配置主密码校验值')
-
   const rateLimitKey = await createRateLimitKey('vault_export', request)
   const rateLimit = await consumeRateLimit(env.DB, rateLimitKey, exportRateLimit)
   if (!rateLimit.allowed) return createRateLimitResponse(rateLimit.retryAfterSeconds)
 
   const password = readVaultPassword(request.headers.get('X-Vault-Password'))
-  if (!await verifyVaultPassword(password, verifier)) {
-    return Response.json({ success: false, code: 'MASTER_PASSWORD_INVALID', error: '主密码不正确' }, { status: 401 })
-  }
-
   const encryptedEntries = await getVaultEntries(env.DB)
-  let payload: Awaited<ReturnType<typeof decryptVaultExport>>
+  if (encryptedEntries.length === 0) throw new HttpError(409, '随身记录为空，无法验证主密码；请先保存至少一条记录')
+
+  const entries: Record<string, unknown>[] = []
   try {
-    payload = await decryptVaultExport(encryptedEntries, password)
+    entries.push(await decryptVaultEntry(encryptedEntries[0], password))
+  } catch {
+    return Response.json({ success: false, code: 'MASTER_PASSWORD_INVALID', error: '主密码不正确或验证记录无法解密' }, { status: 401 })
+  }
+  try {
+    for (let index = 1; index < encryptedEntries.length; index += 1) {
+      entries.push(await decryptVaultEntry(encryptedEntries[index], password))
+    }
   } catch {
     return Response.json({ success: false, code: 'DECRYPTION_FAILED', error: '主密码验证通过，但部分记录无法解密' }, { status: 422 })
   }
-  return Response.json(payload)
+  return Response.json(createVaultExport(entries))
 }
 
 export const onRequest: PagesFunction<Env> = async ({ request, env }) => {

@@ -1,7 +1,7 @@
 import { pbkdf2Async } from '@noble/hashes/pbkdf2.js'
 import { sha256 } from '@noble/hashes/sha2.js'
-import { createVaultExport, VAULT_KDF_ITERATIONS, type EncryptedVaultEntry } from '../../shared/vault-export'
-import { HttpError, timingSafeEqualText } from '../security'
+import { VAULT_KDF_ITERATIONS, type EncryptedVaultEntry } from '../../shared/vault-export'
+import { HttpError } from '../security'
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder('utf-8', { fatal: true })
@@ -65,44 +65,18 @@ async function deriveExportKey(password: string, salt: Uint8Array) {
   }
 }
 
-export async function verifyVaultPassword(password: string, verifier: string) {
-  let salt: Uint8Array
-  let expected: string
-  try {
-    const parts = verifier.split('$')
-    if (parts.length !== 4 || parts[0] !== 'pbkdf2-sha256' || parts[1] !== String(VAULT_KDF_ITERATIONS)) {
-      throw new Error('Invalid verifier')
-    }
-    salt = canonicalBase64(parts[2])
-    expected = parts[3]
-    if (salt.length !== 16 || canonicalBase64(expected).length !== 32) throw new Error('Invalid verifier')
-  } catch {
-    throw new HttpError(503, '主密码校验值配置无效')
+export async function decryptVaultEntry(entry: EncryptedVaultEntry, password: string): Promise<Record<string, unknown>> {
+  const salt = fromBase64(entry.salt)
+  const iv = fromBase64(entry.iv)
+  if (salt.length !== 16 || iv.length !== 12) throw new Error('Invalid encrypted entry')
+  const key = await deriveExportKey(password, salt)
+  const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: toArrayBuffer(iv) }, key, toArrayBuffer(fromBase64(entry.ciphertext)))
+  const payload: unknown = JSON.parse(decoder.decode(plaintext))
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Invalid vault payload')
+  return {
+    ...payload,
+    id: entry.id,
+    created_at: entry.created_at,
+    updated_at: entry.updated_at
   }
-  const actual = await deriveKeyBytes(password, salt)
-  try {
-    return await timingSafeEqualText(btoa(String.fromCharCode(...actual)), expected)
-  } finally {
-    actual.fill(0)
-  }
-}
-
-export async function decryptVaultExport(encryptedEntries: EncryptedVaultEntry[], password: string) {
-  const entries: Record<string, unknown>[] = []
-  for (const entry of encryptedEntries) {
-    const salt = fromBase64(entry.salt)
-    const iv = fromBase64(entry.iv)
-    if (salt.length !== 16 || iv.length !== 12) throw new Error('Invalid encrypted entry')
-    const key = await deriveExportKey(password, salt)
-    const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: toArrayBuffer(iv) }, key, toArrayBuffer(fromBase64(entry.ciphertext)))
-    const payload: unknown = JSON.parse(decoder.decode(plaintext))
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Invalid vault payload')
-    entries.push({
-      ...payload,
-      id: entry.id,
-      created_at: entry.created_at,
-      updated_at: entry.updated_at
-    })
-  }
-  return createVaultExport(entries)
 }

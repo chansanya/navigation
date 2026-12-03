@@ -6,8 +6,6 @@ import { DatabaseSync } from 'node:sqlite'
 import { after, mock, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
-import { pbkdf2Sync, randomBytes } from 'node:crypto'
-import { spawnSync } from 'node:child_process'
 
 const directory = await mkdtemp(join(tmpdir(), 'navigation-vault-export-'))
 const output = join(directory, 'route.mjs')
@@ -25,12 +23,6 @@ after(() => rm(directory, { recursive: true, force: true }))
 
 const password = 'test-only-main-passphrase'
 const passwordHeader = (value) => Buffer.from(value, 'utf8').toString('base64')
-function createVerifier(value) {
-  const salt = randomBytes(16)
-  const digest = pbkdf2Sync(value.trim(), salt, 160000, 32, 'sha256')
-  return `pbkdf2-sha256$160000$${salt.toString('base64')}$${digest.toString('base64')}`
-}
-const verifier = createVerifier(password)
 const payloads = [
   { type: 'account', accountKind: 'normal', title: '账号', username: 'fixture-user', password: 'fixture-secret', note: '备注\n第二行', source: { system: 'myapp', type: 'ACCOUNT', id: 'fixture:1' }, hiddenField: { retained: true } },
   { type: 'account', accountKind: 'gpt', title: 'GPT', username: 'fixture-gpt', password: 'gpt-secret', status: 'ACTIVE' },
@@ -88,35 +80,39 @@ async function request(db, options = {}) {
   const method = options.method || 'POST'
   const response = await onRequest({
     request: new Request('https://example.com/api/vault/export', { method, headers, ...(options.body ? { body: options.body } : {}) }),
-    env: { DB: db, VAULT_MASTER_PASSWORD_VERIFIER: verifier, ...options.env }
+    env: { DB: db }
   })
   assert.equal(response.headers.get('Cache-Control'), 'no-store')
   return { response, data: await response.json() }
 }
 
-test('未配置校验值和 GET 不能访问数据库；无效配置返回 503', async (t) => {
+test('GET 返回 405，且不访问数据库', async (t) => {
   const db = database(t)
-  assert.equal((await request(db, { env: { VAULT_MASTER_PASSWORD_VERIFIER: '' } })).response.status, 503)
   const result = await request(db, { method: 'GET' })
   assert.equal(result.response.status, 405)
   assert.equal(result.response.headers.get('Allow'), 'POST')
   assert.equal(db.prepares, 0)
-  for (const value of ['invalid', verifier.replace('$160000$', '$999999$'), verifier.replace(/\$[^$]+$/, '$AAAA')]) {
-    assert.equal((await request(db, { env: { VAULT_MASTER_PASSWORD_VERIFIER: value } })).response.status, 503)
-  }
-  assert.equal(db.vaultReads, 0)
 })
 
-test('主密码不匹配时返回 401，在读取或解密记录前终止', async (t) => {
+test('主密码错误时只尝试首条密文，返回 401，不继续解密其余记录', async (t) => {
   const db = database(t)
-  const decrypt = mock.method(crypto.subtle, 'decrypt', () => { throw new Error('Must not decrypt') })
+  const originalDecrypt = crypto.subtle.decrypt.bind(crypto.subtle)
+  const decrypt = mock.method(crypto.subtle, 'decrypt', (...args) => originalDecrypt(...args))
   t.after(() => decrypt.mock.restore())
   const { response, data } = await request(db, { password: 'wrong-passphrase' })
   assert.equal(response.status, 401)
   assert.equal(data.code, 'MASTER_PASSWORD_INVALID')
   assert.equal(data.entries, undefined)
-  assert.equal(db.vaultReads, 0)
-  assert.equal(decrypt.mock.callCount(), 0)
+  assert.equal(db.vaultReads, 1)
+  assert.equal(decrypt.mock.callCount(), 1)
+})
+
+test('首条验证密文损坏时返回 401，不导出其余可解密记录', async (t) => {
+  const db = database(t, [...fixtures.slice(0, -1), { ...fixtures.at(-1), ciphertext: 'AAAA' }])
+  const { response, data } = await request(db)
+  assert.equal(response.status, 401)
+  assert.equal(data.code, 'MASTER_PASSWORD_INVALID')
+  assert.equal(data.entries, undefined)
 })
 
 test('正确主密码返回与下载文件相同的完整原始字段，数据库保持密文', async (t) => {
@@ -137,7 +133,7 @@ test('密码验证通过但后续密文损坏或非对象载荷时，不返回�
   const corruptPayload = await encrypt(null, 10)
   const cases = [
     [[{ ...fixtures[0], ciphertext: 'AAAA' }, ...fixtures.slice(1)], {}],
-    [[corruptPayload], {}]
+    [[...fixtures, { ...corruptPayload, updated_at: '2026-01-01 00:00:00' }], {}]
   ]
   for (const [entries, options] of cases) {
     const { response, data } = await request(database(t, entries), options)
@@ -156,7 +152,7 @@ test('原生 PBKDF2 拒绝 160000 次迭代时仍能解密现有浏览器密文'
   const { response, data } = await request(database(t, [fixtures[0]]))
   assert.equal(response.status, 200)
   assert.deepEqual(data.entries[0], { ...payloads[0], id: fixtures[0].id, created_at: fixtures[0].created_at, updated_at: fixtures[0].updated_at })
-  assert.equal(stub.mock.callCount(), 2)
+  assert.equal(stub.mock.callCount(), 1)
 })
 
 test('缺失、无效编码或空白密码头返回 400，请求体密码不能替代请求头', async (t) => {
@@ -171,21 +167,19 @@ test('缺失、无效编码或空白密码头返回 400，请求体密码不能�
   }
 })
 
-test('空库仍先验证主密码，正确密码返回空快照', async (t) => {
+test('空库无验证材料，任何密码都返回 409，不能误报认证成功', async (t) => {
   const db = database(t, [])
-  assert.equal((await request(db, { password: 'wrong-passphrase' })).response.status, 401)
-  assert.equal(db.vaultReads, 0)
+  assert.equal((await request(db, { password: 'wrong-passphrase' })).response.status, 409)
   const { response, data } = await request(db)
-  assert.equal(response.status, 200)
-  assert.deepEqual(data.entries, [])
+  assert.equal(response.status, 409)
+  assert.equal(data.entries, undefined)
 })
 
 test('中文、空格和特殊字符的密码可从头部解码并验证', async (t) => {
   const unicodePassword = '中文主密码 % +/ 测试'
   const entry = await encrypt(payloads[0], 0, unicodePassword)
   const { response, data } = await request(database(t, [entry]), {
-    password: unicodePassword,
-    env: { VAULT_MASTER_PASSWORD_VERIFIER: createVerifier(unicodePassword) }
+    password: unicodePassword
   })
   assert.equal(response.status, 200)
   assert.equal(data.entries[0].username, 'fixture-user')
@@ -199,13 +193,4 @@ test('所有请求均受 IP 限流，超限后返回 Retry-After', async (t) => 
   const blocked = await request(db)
   assert.equal(blocked.response.status, 429)
   assert.ok(Number(blocked.response.headers.get('Retry-After')) > 0)
-})
-
-test('本地生成脚本输出的校验值可直接用于接口，不输出主密码', async (t) => {
-  const generated = spawnSync(process.execPath, ['scripts/create-vault-password-verifier.mjs'], { input: password, encoding: 'utf8' })
-  assert.equal(generated.status, 0)
-  assert.equal(generated.stderr, '')
-  assert.ok(!generated.stdout.includes(password))
-  const { response } = await request(database(t, []), { env: { VAULT_MASTER_PASSWORD_VERIFIER: generated.stdout.trim() } })
-  assert.equal(response.status, 200)
 })

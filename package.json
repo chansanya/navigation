@@ -6,7 +6,6 @@
     "dev": "vite",
     "build": "vite build",
     "test:vault-export": "node --test tests/vault-export.test.mjs",
-    "vault:verifier": "node scripts/create-vault-password-verifier.mjs",
     "preview": "vite preview",
     "pages:dev": "wrangler pages dev dist --compatibility-date=2026-06-26",
     "pages:deploy": "wrangler pages deploy dist --project-name=navigation",
