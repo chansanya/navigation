@@ -55,7 +55,7 @@
               type="button"
               title="刷新列表"
               aria-label="刷新列表"
-              :disabled="refreshing"
+              :disabled="refreshing || exporting"
               @click="handleRefresh"
             >
               <AppIcon name="refresh" :size="18" :class="{ spinning: refreshing }" />
@@ -68,6 +68,16 @@
             </button>
             <button class="vault-icon-button" type="button" title="同步 MyApp" aria-label="同步 MyApp" @click="startSync">
               <AppIcon name="cloudSync" :size="18" />
+            </button>
+            <button
+              class="vault-icon-button"
+              type="button"
+              title="导出全部明文 JSON（含账号密码）"
+              aria-label="导出全部明文 JSON（含账号密码）"
+              :disabled="exporting || refreshing || vaultStore.loading || vaultStore.saving || syncing"
+              @click="handleExport"
+            >
+              <AppIcon name="download" :size="18" />
             </button>
             <button class="vault-icon-button" type="button" title="锁定" @click="vaultStore.lock">
               <AppIcon name="auth" :size="17" />
@@ -811,6 +821,7 @@ const filteredItems = computed(() => {
 const PAGE_SIZE = 50
 const visibleCount = ref(PAGE_SIZE)
 const refreshing = ref(false)
+const exporting = ref(false)
 const listRef = ref<HTMLElement | null>(null)
 const sentinelRef = ref<HTMLElement | null>(null)
 let listObserver: IntersectionObserver | null = null
@@ -831,6 +842,30 @@ async function handleRefresh() {
     visibleCount.value = PAGE_SIZE
   } finally {
     refreshing.value = false
+  }
+}
+
+async function handleExport() {
+  if (exporting.value || !vaultStore.unlocked) return
+  exporting.value = true
+  try {
+    const json = await vaultStore.exportPlaintext()
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json;charset=utf-8' }))
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `vault_${new Date().toISOString().replace(/[:.]/g, '-')}.json`
+    document.body.appendChild(anchor)
+    try {
+      anchor.click()
+      showCopyFeedback('已导出全部明文数据')
+    } finally {
+      anchor.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    }
+  } catch (error) {
+    showCopyFeedback(error instanceof Error ? error.message : '导出失败，请重试', 'error')
+  } finally {
+    exporting.value = false
   }
 }
 

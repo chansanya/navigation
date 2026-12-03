@@ -435,7 +435,7 @@ export const useVaultStore = defineStore('vault', () => {
     }
   }
 
-  async function decryptEntry(entry: EncryptedVaultEntry, password: string): Promise<VaultDecryptedPayload> {
+  async function decryptEntryPayload(entry: EncryptedVaultEntry, password: string): Promise<Record<string, unknown>> {
     const cryptoApi = getWebCrypto()
     const salt = base64ToBytes(entry.salt)
     const iv = base64ToBytes(entry.iv)
@@ -449,7 +449,10 @@ export const useVaultStore = defineStore('vault', () => {
       key,
       bytesToArrayBuffer(base64ToBytes(entry.ciphertext))
     )
-    const payload = normalizePayload(JSON.parse(decoder.decode(decrypted)))
+    const payload: unknown = JSON.parse(decoder.decode(decrypted))
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      throw new Error('记录数据格式无效')
+    }
 
     return {
       ...payload,
@@ -457,6 +460,46 @@ export const useVaultStore = defineStore('vault', () => {
       created_at: entry.created_at,
       updated_at: entry.updated_at
     }
+  }
+
+  async function decryptEntry(entry: EncryptedVaultEntry, password: string): Promise<VaultDecryptedPayload> {
+    const payload = await decryptEntryPayload(entry, password)
+    return {
+      ...normalizePayload(payload),
+      id: entry.id,
+      created_at: entry.created_at,
+      updated_at: entry.updated_at
+    }
+  }
+
+  async function exportPlaintext(): Promise<string> {
+    if (!unlocked.value || !masterPassword.value) {
+      throw new Error('请先解锁随身记录')
+    }
+    const password = masterPassword.value
+    refreshUnlockSession()
+    if (!await fetchEntries()) {
+      throw new Error(error.value || '导出失败，无法获取最新数据')
+    }
+
+    // 导出原始解密内容，保留同步元数据以及当前界面未展示的字段。
+    let entries: Record<string, unknown>[]
+    try {
+      entries = await Promise.all(
+        encryptedEntries.value.map((entry) => decryptEntryPayload(entry, password))
+      )
+    } catch {
+      throw new Error('导出失败，存在无法解密的记录')
+    }
+    if (!unlocked.value || masterPassword.value !== password) {
+      throw new Error('随身记录已锁定，请重新解锁后导出')
+    }
+
+    return JSON.stringify({
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      entries
+    }, null, 2)
   }
 
   function applyDecryptedPayloads(payloads: VaultDecryptedPayload[]) {
@@ -848,6 +891,7 @@ export const useVaultStore = defineStore('vault', () => {
     hasEntries,
     fetchEntries,
     refresh,
+    exportPlaintext,
     unlock,
     lock,
     createItem,
