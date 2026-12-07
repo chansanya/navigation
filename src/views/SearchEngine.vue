@@ -1,133 +1,137 @@
 <template>
   <div class="search-engine-page">
-    <header class="search-header">
-      <div class="logo">
+    <header class="zen-header">
+      <div class="zen-brand">
         <img
           v-if="showCustomLogo"
-          class="logo-image"
+          class="zen-logo-image"
           :src="normalizedSiteLogo"
-          :alt="settingsStore.siteTitle"
+          :alt="displaySiteTitle"
           @error="logoLoadFailed = true"
         />
         <img
           v-else
-          class="logo-image"
+          class="zen-logo-image"
           src="/logo.svg"
-          :alt="settingsStore.siteTitle"
+          :alt="displaySiteTitle"
         />
+        <span>{{ displaySiteTitle }}</span>
       </div>
-      <router-link to="/sites" class="btn-sites" title="站点导航">
-        <AppIcon name="grid" :size="24" />
-      </router-link>
+
+      <div class="zen-header-actions">
+        <button
+          v-if="!authStore.isAuthenticated"
+          type="button"
+          class="zen-submit-link"
+          @click="showSubmissionModal = true"
+        >
+          推荐站点
+        </button>
+        <router-link to="/sites" class="zen-nav-link">
+          站点库 ↗
+        </router-link>
+      </div>
     </header>
 
-    <main class="search-main">
-      <!-- 搜索引擎选择 -->
-      <div class="engine-tabs">
+    <main class="zen-main">
+      <div class="zen-engines" role="tablist" aria-label="搜索引擎">
         <button
-          v-for="engine in searchEngines"
+          v-for="(engine, idx) in searchEngines"
           :key="engine.id"
-          class="engine-tab"
+          type="button"
+          role="tab"
+          :aria-selected="currentEngine.id === engine.id"
+          class="zen-engine"
           :class="{ active: currentEngine.id === engine.id }"
           @click="currentEngine = engine"
         >
-          <span class="engine-icon">{{ engine.icon }}</span>
-          <span class="engine-name">{{ engine.name }}</span>
+          <span class="zen-idx">0{{ idx + 1 }}</span>
+          <span>{{ engine.name }}</span>
         </button>
       </div>
 
-      <!-- 搜索框 -->
-      <div class="search-box-container">
-        <div class="search-box">
-          <AppIcon class="search-icon" name="search" :size="24" />
-          <input
-            v-model="searchQuery"
-            type="text"
-            class="search-input"
-            :placeholder="currentEngine.placeholder"
-            @keyup.enter="handleSearch"
-            autofocus
-          />
-          <button class="btn-search" @click="handleSearch" :disabled="!searchQuery.trim()">
-            搜索
-          </button>
-        </div>
+      <div class="zen-prompt-row">
+        <input
+          v-model="searchQuery"
+          type="text"
+          class="zen-input"
+          :placeholder="currentEngine.placeholder"
+          aria-label="搜索关键词"
+          autofocus
+          @keyup.enter="handleSearch"
+        />
+        <button
+          v-if="searchQuery"
+          type="button"
+          class="zen-clear"
+          title="清空"
+          @click="searchQuery = ''"
+        >
+          ×
+        </button>
+        <button
+          type="button"
+          class="zen-submit"
+          :disabled="!searchQuery.trim()"
+          title="搜索 (Enter)"
+          @click="handleSearch"
+        >
+          ↵
+        </button>
       </div>
 
-      <section class="quick-shortcuts" aria-label="快捷方式">
+      <section v-if="shortcuts.length > 0 || authStore.isAuthenticated" class="zen-shortcuts" aria-label="快捷方式">
         <div
           v-for="shortcut in shortcuts"
           :key="shortcut.id || shortcut.url"
-          class="shortcut-item"
+          class="zen-shortcut-wrap"
         >
           <button
-            v-if="authStore.isAuthenticated"
-            class="shortcut-menu-trigger"
             type="button"
+            class="zen-shortcut-pill"
+            :title="shortcut.url"
+            @click="openShortcut(shortcut.url)"
+          >
+            {{ shortcut.name }}
+          </button>
+          <button
+            v-if="authStore.isAuthenticated && shortcut.id"
+            type="button"
+            class="zen-pill-menu-btn"
             title="快捷方式选项"
             aria-label="快捷方式选项"
-            :aria-expanded="shortcut.id ? activeShortcutMenuId === shortcut.id : false"
+            :aria-expanded="activeShortcutMenuId === shortcut.id"
             @click.stop="toggleShortcutMenu(shortcut.id)"
           >
-            <AppIcon name="moreVertical" />
+            <AppIcon name="moreVertical" :size="12" />
           </button>
+
           <div
             v-if="authStore.isAuthenticated && shortcut.id && activeShortcutMenuId === shortcut.id"
             class="shortcut-options"
             @click.stop
           >
             <button type="button" @click="openEditShortcutModal(shortcut)">
-              <AppIcon name="editMode" :size="16" />
+              <AppIcon name="editMode" :size="15" />
               <span>修改快捷方式</span>
             </button>
             <button type="button" class="danger" @click="removeShortcut(shortcut.id)">
-              <AppIcon name="trash" :size="16" />
+              <AppIcon name="trash" :size="15" />
               <span>移除</span>
             </button>
           </div>
-          <button
-            class="shortcut-tile"
-            type="button"
-            :title="shortcut.name"
-            @click="openShortcut(shortcut.url)"
-          >
-            <span class="shortcut-icon">
-              <img
-                v-if="isShortcutIconImage(shortcut.icon) && !isShortcutIconFailed(shortcut)"
-                :src="shortcut.icon || undefined"
-                :alt="shortcut.name"
-                @error="handleShortcutIconError(shortcut)"
-              />
-              <span v-else class="shortcut-icon-placeholder">{{ getShortcutIconFallbackText(shortcut) }}</span>
-            </span>
-            <span class="shortcut-name">{{ shortcut.name }}</span>
-          </button>
         </div>
 
         <button
           v-if="authStore.isAuthenticated"
-          class="shortcut-item shortcut-add-item"
           type="button"
+          class="zen-shortcut-pill zen-shortcut-add"
           @click="openShortcutModal"
         >
-          <span class="shortcut-icon shortcut-add-icon">
-            <AppIcon name="addSite" :size="22" />
-          </span>
-          <span class="shortcut-name">添加快捷方式</span>
+          + 添加快捷方式
         </button>
       </section>
     </main>
-
-    <button
-      v-if="!authStore.isAuthenticated"
-      class="btn-submit-site"
-      type="button"
-      title="推荐站点"
-      aria-label="推荐站点"
-      @click="showSubmissionModal = true"
-    >
-      <AppIcon name="addSite" :size="22" />
-    </button>
 
     <SiteSubmissionModal
       v-if="showSubmissionModal"
@@ -136,7 +140,7 @@
     />
 
     <teleport to="body">
-        <div v-if="showShortcutModal" class="shortcut-modal" @click.self="closeShortcutModal">
+      <div v-if="showShortcutModal" class="shortcut-modal" @click.self="closeShortcutModal">
         <form class="shortcut-dialog" @submit.prevent="saveShortcut">
           <div class="shortcut-dialog-header">
             <h2>{{ editingShortcutId ? '修改快捷方式' : '添加快捷方式' }}</h2>
@@ -189,7 +193,6 @@ interface SearchEngine {
   id: string
   name: string
   urlTemplate: string
-  icon: string
   placeholder: string
 }
 
@@ -198,29 +201,25 @@ const searchEngines: SearchEngine[] = [
     id: 'google',
     name: 'Google',
     urlTemplate: 'https://www.google.com/search?q={query}',
-    icon: '🔍',
-    placeholder: 'Search with Google'
+    placeholder: '在 Google 中搜索...'
   },
   {
     id: 'bing',
     name: 'Bing',
     urlTemplate: 'https://www.bing.com/search?q={query}',
-    icon: '🌐',
-    placeholder: 'Search with Bing'
+    placeholder: '在 Bing 中搜索...'
   },
   {
     id: 'baidu',
     name: '百度',
     urlTemplate: 'https://www.baidu.com/s?wd={query}',
-    icon: '🔎',
     placeholder: '百度一下，你就知道'
   },
   {
     id: 'github',
     name: 'GitHub',
     urlTemplate: 'https://github.com/search?q={query}&type=repositories',
-    icon: '💻',
-    placeholder: 'Search repositories on GitHub'
+    placeholder: '搜索 GitHub 仓库...'
   }
 ]
 
@@ -230,6 +229,7 @@ const authStore = useAuthStore()
 const shortcutsStore = useShortcutsStore()
 const settingsStore = useSettingsStore()
 const shortcuts = computed(() => shortcutsStore.shortcuts)
+const displaySiteTitle = computed(() => settingsStore.siteTitle.trim() || 'Nav')
 const logoLoadFailed = ref(false)
 const normalizedSiteLogo = computed(() => normalizeLogoUrl(settingsStore.siteLogo))
 const showCustomLogo = computed(() => Boolean(normalizedSiteLogo.value) && !logoLoadFailed.value)
@@ -242,11 +242,9 @@ const shortcutForm = ref({
   url: ''
 })
 const shortcutError = ref('')
-const failedShortcutIconKeys = ref<Set<string>>(new Set())
 
 onMounted(() => {
   shortcutsStore.fetchShortcuts()
-  // 快捷方式右上角菜单点击页面其它区域时关闭，保持 Google 风格的轻量交互。
   window.addEventListener('click', closeShortcutMenu)
 })
 
@@ -258,11 +256,6 @@ watch(normalizedSiteLogo, () => {
   logoLoadFailed.value = false
 })
 
-watch(shortcuts, () => {
-  // 快捷方式列表刷新后重新尝试图标加载，避免旧的失败状态影响新 URL。
-  failedShortcutIconKeys.value = new Set()
-})
-
 function handleSearch() {
   if (!searchQuery.value.trim()) return
 
@@ -271,57 +264,12 @@ function handleSearch() {
     encodeURIComponent(searchQuery.value.trim())
   )
 
-  // 搜索结果在新窗口打开，导航页本身保持为常驻入口。
-  window.open(url, '_blank')
+  window.open(url, '_blank', 'noopener,noreferrer')
   searchQuery.value = ''
-}
-
-function getShortcutInitial(name: string) {
-  return name.trim().slice(0, 1).toUpperCase()
-}
-
-function isShortcutIconImage(icon: string | null | undefined) {
-  if (!icon) return false
-
-  const trimmed = icon.trim()
-  if (!trimmed) return false
-  // 单字符或双字符通常是占位文本，不应该当作图片 src 加载。
-  if (trimmed.length === 1) return false
-  if (trimmed.startsWith('/')) return true
-  if (trimmed.startsWith('data:image/')) return true
-  if (trimmed.includes('google.com/s2/favicons')) return true
-  return /^https?:\/\//i.test(trimmed)
-}
-
-function getShortcutIconKey(shortcut: { id?: number; url: string }) {
-  return shortcut.id ? `id:${shortcut.id}` : `url:${shortcut.url}`
-}
-
-function isShortcutIconFailed(shortcut: { id?: number; url: string }) {
-  return failedShortcutIconKeys.value.has(getShortcutIconKey(shortcut))
-}
-
-function handleShortcutIconError(shortcut: { id?: number; url: string }) {
-  // Vue 需要替换 Set 引用才会触发依赖更新。
-  failedShortcutIconKeys.value = new Set([
-    ...failedShortcutIconKeys.value,
-    getShortcutIconKey(shortcut)
-  ])
-}
-
-function getShortcutIconFallbackText(shortcut: { icon?: string | null; name: string }) {
-  const icon = (shortcut.icon || '').trim()
-  // 已保存的字母占位符优先展示，否则取快捷方式名称首字母。
-  if (icon && icon.length <= 2 && !icon.includes('/') && !icon.includes(':')) {
-    return icon.toUpperCase()
-  }
-
-  return getShortcutInitial(shortcut.name)
 }
 
 function getFallbackShortcutIcon(url: string) {
   try {
-    // 手工新增快捷方式时缓存一个可跨设备访问的 favicon 地址。
     const hostname = new URL(normalizeShortcutUrl(url)).hostname
     return hostname ? `https://www.google.com/s2/favicons?domain=${hostname}&sz=128` : null
   } catch {
@@ -346,7 +294,6 @@ function normalizeShortcutUrl(url: string) {
   if (trimmedUrl.startsWith('/') || trimmedUrl.startsWith('#')) return trimmedUrl
   if (/^[a-z][a-z\d+\-.]*:\/\//i.test(trimmedUrl)) return trimmedUrl
 
-  // 允许用户只填域名，保存前补全协议。
   return `https://${trimmedUrl}`
 }
 
@@ -363,7 +310,6 @@ function isValidShortcutUrl(url: string) {
 
 function openShortcut(url: string) {
   closeShortcutMenu()
-  // 快捷方式永远新窗口打开，避免从搜索主页误跳走。
   window.open(normalizeShortcutUrl(url), '_blank', 'noopener,noreferrer')
 }
 
@@ -421,7 +367,6 @@ async function saveShortcut() {
   }
 
   const success = editingShortcutId.value
-    // 编辑时重新计算 fallback 图标，让 URL 改变后图标也跟着更新。
     ? await shortcutsStore.updateShortcut(editingShortcutId.value, {
       name,
       url,
@@ -458,333 +403,318 @@ function handleSubmitted() {
 <style scoped>
 .search-engine-page {
   min-height: 100vh;
+  padding: 28px 36px;
   display: flex;
   flex-direction: column;
-  padding: var(--spacing-lg);
+  color: #f8fafc;
 }
 
-.search-header {
+.zen-header {
+  max-width: 1080px;
+  width: 100%;
+  margin: 0 auto;
   display: flex;
+  align-items: center;
   justify-content: space-between;
+  gap: 16px;
+}
+
+.zen-brand {
+  display: inline-flex;
   align-items: center;
-  padding: var(--spacing-lg);
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  opacity: 0.9;
 }
 
-.logo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 60px;
-  height: 60px;
-  cursor: default;
-  color: var(--primary-color);
-  opacity: 0.92;
-  transition: opacity var(--transition-fast);
-}
-
-.logo:hover {
-  opacity: 1;
-}
-
-.logo-image {
-  display: block;
-  width: 54px;
-  height: 54px;
-  max-width: 54px;
-  max-height: 54px;
+.zen-logo-image {
+  width: 26px;
+  height: 26px;
   object-fit: contain;
 }
 
-.btn-sites {
-  display: flex;
+.zen-header-actions {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  border-radius: var(--radius-md);
-  transition: all var(--transition-fast);
-  background: rgba(0, 0, 0, 0.05);
+  gap: 18px;
 }
 
-.btn-sites:hover {
-  background: rgba(0, 0, 0, 0.1);
-  transform: scale(1.05);
-}
-
-/* 主体内容 */
-.search-main {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  align-items: center;
-  max-width: 800px;
-  margin: 0 auto;
-  width: 100%;
-  padding-top: clamp(112px, 18vh, 168px);
-  box-sizing: border-box;
-}
-
-/* 搜索引擎选择 */
-.engine-tabs {
-  display: flex;
-  gap: var(--spacing-sm);
-  margin-bottom: var(--spacing-xl);
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.engine-tab {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-sm) var(--spacing-lg);
-  border-radius: 24px;
-  font-size: 15px;
+.zen-submit-link {
+  font-size: 13px;
   font-weight: 500;
-  transition: all var(--transition-fast);
-  background: rgba(0, 0, 0, 0.05);
-  cursor: pointer;
+  color: #94a3b8;
+  transition: color var(--transition-fast);
 }
 
-.engine-tab:hover {
-  background: rgba(0, 0, 0, 0.1);
-  transform: translateY(-1px);
+.zen-submit-link:hover {
+  color: #f8fafc;
 }
 
-.engine-tab.active {
-  background: var(--primary-color);
-  color: white;
-  box-shadow: 0 2px 8px rgba(102, 126, 234, 0.3);
+.zen-nav-link {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #93c5fd;
+  border-bottom: 1px solid rgba(147, 197, 253, 0.4);
+  padding-bottom: 2px;
+  transition: color var(--transition-fast), border-color var(--transition-fast);
 }
 
-.engine-icon {
-  font-size: 18px;
+.zen-nav-link:hover {
+  color: #ffffff;
+  border-bottom-color: #ffffff;
 }
 
-.engine-name {
-  font-size: 15px;
+:global(.theme-cyberpunk) .zen-nav-link {
+  color: #22d3ee;
+  border-bottom-color: rgba(34, 211, 238, 0.45);
 }
 
-/* 搜索框容器 */
-.search-box-container {
+.zen-main {
+  flex: 1;
+  max-width: 780px;
   width: 100%;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  justify-content: center;
+  padding-bottom: 10vh;
 }
 
-.search-box {
+.zen-engines {
   display: flex;
   align-items: center;
-  width: 100%;
-  max-width: 600px;
-  height: 56px;
-  padding: 0 var(--spacing-md);
-  background: white;
-  border-radius: 28px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
-  transition: box-shadow var(--transition-fast);
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
 }
 
-.search-box:focus-within {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+.zen-engine {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 14.5px;
+  color: rgba(148, 163, 184, 0.68);
+  transition: color var(--transition-fast), background-color var(--transition-fast);
 }
 
-.search-icon {
-  flex-shrink: 0;
-  margin-right: var(--spacing-md);
-  opacity: 0.4;
+.zen-engine:hover {
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.05);
 }
 
-.search-input {
-  flex: 1;
-  border: none;
+.zen-engine:focus-visible {
   outline: none;
-  font-size: 18px;
-  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.65);
+  color: #ffffff;
 }
 
-.search-input::placeholder {
-  color: rgba(0, 0, 0, 0.4);
+.zen-idx {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  opacity: 0.55;
 }
 
-.btn-search {
-  flex-shrink: 0;
-  padding: var(--spacing-sm) var(--spacing-lg);
-  background: var(--primary-color);
-  color: white;
-  border-radius: 20px;
-  font-size: 15px;
+.zen-engine.active {
+  color: #ffffff;
   font-weight: 600;
-  transition: all var(--transition-fast);
-  margin-left: var(--spacing-md);
+  background: rgba(59, 130, 246, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.36);
 }
 
-.btn-search:hover:not(:disabled) {
-  opacity: 0.9;
-  transform: scale(1.02);
+.zen-engine.active .zen-idx {
+  color: #60a5fa;
+  opacity: 1;
 }
 
-.btn-search:disabled {
-  opacity: 0.5;
+:global(.theme-cyberpunk) .zen-engine.active {
+  background: rgba(34, 211, 238, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.45);
+}
+
+:global(.theme-cyberpunk) .zen-engine.active .zen-idx {
+  color: #22d3ee;
+}
+
+.zen-prompt-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.zen-prompt-row::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--primary-color), #60a5fa 55%, rgba(96, 165, 250, 0.2));
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  pointer-events: none;
+}
+
+.zen-prompt-row:focus-within::after {
+  transform: scaleX(1);
+}
+
+:global(.theme-cyberpunk) .zen-prompt-row::after {
+  background: linear-gradient(90deg, #22d3ee, #ec4899 75%, rgba(236, 72, 153, 0.2));
+}
+
+.zen-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #ffffff;
+  font-size: clamp(24px, 3.6vw, 38px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.zen-input:focus,
+.zen-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.zen-input::placeholder {
+  color: rgba(148, 163, 184, 0.38);
+}
+
+.zen-clear {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+  font-size: 18px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.zen-clear:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.zen-submit {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 18px;
+  transition: background-color var(--transition-fast);
+}
+
+.zen-submit:not(:disabled):hover {
+  background: var(--primary-color);
+}
+
+:global(.theme-cyberpunk) .zen-submit:not(:disabled):hover {
+  background: #22d3ee;
+  color: #050710;
+}
+
+.zen-submit:disabled {
+  opacity: 0.3;
   cursor: not-allowed;
 }
 
-.quick-shortcuts {
-  width: min(100%, 640px);
-  display: grid;
-  grid-template-columns: repeat(5, 112px);
-  justify-content: center;
-  gap: 8px 10px;
-  margin-top: 30px;
-}
-
-.shortcut-item {
-  position: relative;
-  width: 100%;
-  height: 112px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  border-radius: 6px;
-  overflow: visible;
-}
-
-.shortcut-tile {
-  width: 100%;
-  height: 100%;
-}
-
-.shortcut-tile,
-.shortcut-add-item {
-  border: 0;
-  background: transparent;
-  color: rgba(0, 0, 0, 0.78);
-  border-radius: 6px;
-  cursor: pointer;
+.zen-shortcuts {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 12px;
-  padding: 8px 8px 10px;
-  transition: background var(--transition-fast), transform var(--transition-fast);
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 32px;
 }
 
-.shortcut-tile:hover,
-.shortcut-add-item:hover,
-.shortcut-tile:focus-visible,
-.shortcut-add-item:focus-visible {
-  background: rgba(0, 0, 0, 0.06);
-  outline: none;
-}
-
-.shortcut-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.08);
+.zen-shortcut-wrap {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  color: currentColor;
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 1;
 }
 
-.shortcut-icon img {
-  width: 24px;
-  height: 24px;
-  object-fit: contain;
-}
-
-.shortcut-icon-placeholder {
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1;
-  color: white;
-  background:
-    radial-gradient(circle at 28% 22%, rgba(255, 255, 255, 0.6), transparent 30%),
-    linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-  box-shadow: 0 10px 24px rgba(102, 126, 234, 0.28);
-}
-
-.shortcut-add-icon {
-  color: var(--primary-color);
-}
-
-.shortcut-name {
-  width: 100%;
-  min-height: 34px;
-  display: -webkit-box;
-  overflow: hidden;
-  text-align: center;
+.zen-shortcut-pill {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #cbd5e1;
   font-size: 13px;
-  line-height: 17px;
-  word-break: break-word;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  transition: border-color var(--transition-fast), color var(--transition-fast), background-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
-.shortcut-menu-trigger {
-  position: absolute;
-  top: 6px;
-  right: -2px;
-  z-index: 4;
-  width: 26px;
-  height: 26px;
-  border: 0;
+.zen-shortcut-pill:hover {
+  border-color: rgba(255, 255, 255, 0.42);
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.zen-shortcut-pill:focus-visible {
+  outline: none;
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25);
+  color: #ffffff;
+}
+
+.zen-shortcut-add {
+  border-style: dashed;
+  color: #93c5fd;
+  border-color: rgba(147, 197, 253, 0.35);
+}
+
+.zen-pill-menu-btn {
+  width: 22px;
+  height: 22px;
+  margin-left: -10px;
+  margin-right: 4px;
   border-radius: 50%;
-  color: rgba(0, 0, 0, 0.64);
-  background: rgba(255, 255, 255, 0.84);
-  opacity: 0;
-  cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: opacity var(--transition-fast), background var(--transition-fast);
+  background: rgba(15, 23, 42, 0.85);
+  color: #e2e8f0;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
 }
 
-.shortcut-item:hover .shortcut-menu-trigger,
-.shortcut-item:focus-within .shortcut-menu-trigger,
-.shortcut-menu-trigger:focus-visible,
-.shortcut-menu-trigger[aria-expanded="true"] {
+.zen-shortcut-wrap:hover .zen-pill-menu-btn,
+.zen-pill-menu-btn[aria-expanded="true"] {
   opacity: 1;
-}
-
-.shortcut-menu-trigger:hover {
-  background: rgba(255, 255, 255, 0.94);
 }
 
 .shortcut-options {
   position: absolute;
-  top: 36px;
-  right: -2px;
-  z-index: 8;
-  width: 178px;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  width: 164px;
   padding: 6px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.98);
-  color: rgba(0, 0, 0, 0.82);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.22);
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.96);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: var(--shadow-lg);
 }
 
 .shortcut-options button {
   width: 100%;
-  height: 36px;
+  height: 34px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -792,105 +722,18 @@ function handleSubmitted() {
   cursor: pointer;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 0 10px;
   font-size: 13px;
   text-align: left;
 }
 
 .shortcut-options button:hover {
-  background: rgba(0, 0, 0, 0.06);
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .shortcut-options button.danger {
-  color: #d93025;
-}
-
-.theme-glass .shortcut-tile,
-.theme-glass .shortcut-add-item {
-  color: rgba(255, 255, 255, 0.92);
-}
-
-.theme-glass .shortcut-icon {
-  background: rgba(255, 255, 255, 0.18);
-}
-
-.theme-glass .shortcut-icon-placeholder {
-  background:
-    radial-gradient(circle at 28% 22%, rgba(255, 255, 255, 0.64), transparent 30%),
-    linear-gradient(135deg, rgba(96, 165, 250, 0.96), rgba(168, 85, 247, 0.94));
-}
-
-.theme-glass .shortcut-tile:hover,
-.theme-glass .shortcut-add-item:hover,
-.theme-glass .shortcut-tile:focus-visible,
-.theme-glass .shortcut-add-item:focus-visible {
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.theme-cyberpunk .shortcut-tile,
-.theme-cyberpunk .shortcut-add-item {
-  color: #00ffff;
-}
-
-.theme-cyberpunk .shortcut-icon {
-  background: rgba(0, 255, 255, 0.12);
-  box-shadow: inset 0 0 14px rgba(0, 255, 255, 0.12);
-}
-
-.theme-cyberpunk .shortcut-icon-placeholder {
-  background:
-    radial-gradient(circle at 28% 22%, rgba(0, 255, 255, 0.34), transparent 30%),
-    linear-gradient(135deg, #0a0e27, #2b1055 58%, #00ffff);
-  box-shadow:
-    0 0 18px rgba(0, 255, 255, 0.46),
-    inset 0 0 18px rgba(255, 0, 255, 0.16);
-}
-
-.theme-cyberpunk .shortcut-tile:hover,
-.theme-cyberpunk .shortcut-add-item:hover,
-.theme-cyberpunk .shortcut-tile:focus-visible,
-.theme-cyberpunk .shortcut-add-item:focus-visible {
-  background: rgba(0, 255, 255, 0.08);
-}
-
-.theme-glass .shortcut-menu-trigger {
-  color: rgba(255, 255, 255, 0.92);
-  background: rgba(255, 255, 255, 0.16);
-}
-
-.theme-glass .shortcut-menu-trigger:hover {
-  background: rgba(255, 255, 255, 0.24);
-}
-
-.theme-glass .shortcut-options {
-  background: rgba(22, 28, 45, 0.96);
-  color: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-}
-
-.theme-glass .shortcut-options button:hover {
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.theme-cyberpunk .shortcut-menu-trigger {
-  color: #00ffff;
-  background: rgba(10, 14, 39, 0.82);
-}
-
-.theme-cyberpunk .shortcut-menu-trigger:hover {
-  background: rgba(0, 255, 255, 0.14);
-}
-
-.theme-cyberpunk .shortcut-options {
-  background: rgba(10, 14, 39, 0.96);
-  color: #00ffff;
-  border: 1px solid rgba(0, 255, 255, 0.28);
-  box-shadow: 0 0 20px rgba(0, 255, 255, 0.18);
-}
-
-.theme-cyberpunk .shortcut-options button:hover {
-  background: rgba(0, 255, 255, 0.12);
+  color: #fca5a5;
 }
 
 .shortcut-modal {
@@ -901,16 +744,16 @@ function handleSubmitted() {
   align-items: center;
   justify-content: center;
   padding: var(--spacing-lg);
-  background: rgba(0, 0, 0, 0.42);
+  background: rgba(2, 6, 23, 0.62);
 }
 
 .shortcut-dialog {
   width: min(100%, 420px);
   padding: 22px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.96);
-  color: rgba(0, 0, 0, 0.84);
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.28);
+  border-radius: var(--radius-lg);
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -924,20 +767,19 @@ function handleSubmitted() {
 }
 
 .shortcut-dialog-header h2 {
-  font-size: 20px;
-  font-weight: 600;
+  font-size: 18px;
+  font-weight: 700;
 }
 
 .shortcut-dialog-close {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border: 0;
   border-radius: 50%;
   background: transparent;
   color: inherit;
-  font-size: 24px;
+  font-size: 22px;
   line-height: 1;
-  cursor: pointer;
 }
 
 .shortcut-dialog-close:hover {
@@ -949,27 +791,27 @@ function handleSubmitted() {
   flex-direction: column;
   gap: 8px;
   font-size: 13px;
-  color: rgba(0, 0, 0, 0.64);
+  color: #475569;
 }
 
 .shortcut-field input {
-  height: 44px;
-  border: 0;
-  border-radius: 4px;
+  height: 42px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  border-radius: var(--radius-sm);
   padding: 0 12px;
-  background: rgba(0, 0, 0, 0.06);
-  color: rgba(0, 0, 0, 0.84);
-  outline: none;
-  font-size: 15px;
+  background: #f8fafc;
+  color: #0f172a;
+  font-size: 14px;
 }
 
 .shortcut-field input:focus {
-  box-shadow: inset 0 -2px 0 var(--primary-color);
+  border-color: var(--primary-color);
+  background: #ffffff;
 }
 
 .shortcut-error {
   margin: -4px 0 0;
-  color: #d93025;
+  color: #dc2626;
   font-size: 13px;
 }
 
@@ -983,16 +825,13 @@ function handleSubmitted() {
 .shortcut-save {
   height: 36px;
   padding: 0 18px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: 14px;
   font-weight: 600;
-  cursor: pointer;
 }
 
 .shortcut-cancel {
-  border: 0;
-  background: transparent;
-  color: var(--primary-color);
+  color: #64748b;
 }
 
 .shortcut-cancel:hover {
@@ -1000,96 +839,23 @@ function handleSubmitted() {
 }
 
 .shortcut-save {
-  border: 0;
   background: var(--primary-color);
   color: white;
 }
 
-.btn-submit-site {
-  position: fixed;
-  right: 22px;
-  bottom: 22px;
-  z-index: 50;
-  width: 48px;
-  height: 48px;
-  padding: 0;
-  border: 1px solid color-mix(in srgb, var(--appearance-topbar-border-color) 22%, transparent);
-  border-radius: 50%;
-  background: var(--appearance-topbar-control-bg);
-  color: var(--appearance-topbar-text-color);
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.24);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  transition: transform var(--transition-fast);
-}
-
-.btn-submit-site:hover {
-  background: var(--appearance-topbar-control-bg-hover);
-  transform: translateY(-1px);
-}
-
-/* 响应式 */
 @media (max-width: 768px) {
   .search-engine-page {
-    padding: var(--spacing-md);
+    padding: 18px 20px;
   }
 
-  .search-header {
-    padding: var(--spacing-md);
+  .zen-engines {
+    gap: 16px;
   }
 
-  .site-logo {
-    font-size: 20px;
-  }
-
-  .search-main {
-    padding-top: 108px;
-  }
-
-  .search-box {
-    max-width: 100%;
-    height: 52px;
-  }
-
-  .search-input {
+  .zen-submit {
+    width: 38px;
+    height: 38px;
     font-size: 16px;
-  }
-
-  .engine-tabs {
-    gap: var(--spacing-xs);
-  }
-
-  .engine-tab {
-    padding: var(--spacing-xs) var(--spacing-md);
-    font-size: 14px;
-  }
-
-  .engine-icon {
-    font-size: 16px;
-  }
-
-  .quick-shortcuts {
-    width: min(100%, 360px);
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 4px;
-    margin-top: 24px;
-  }
-
-  .shortcut-item {
-    height: 96px;
-  }
-
-  .shortcut-icon {
-    width: 44px;
-    height: 44px;
-  }
-
-  .shortcut-name {
-    font-size: 12px;
-    line-height: 16px;
   }
 }
 </style>

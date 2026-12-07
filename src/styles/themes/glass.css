@@ -1,23 +1,48 @@
-/* 毛玻璃拟态化主题 */
+/* Editorial Atelier 主题：杂志章节排版与高对比镜面边框 */
 
 .theme-glass {
+  color: #f8fafc;
+}
+
+.theme-glass .anchor-chip {
+  background: color-mix(in srgb, var(--appearance-menu-bg) 82%, rgba(255, 255, 255, 0.04));
+  border-color: color-mix(in srgb, var(--appearance-menu-border-color) 16%, rgba(255, 255, 255, 0.08));
+  color: var(--appearance-menu-text-color);
+}
+
+.theme-glass .anchor-chip.active {
+  background: color-mix(in srgb, var(--appearance-menu-active-bg) 28%, rgba(255, 255, 255, 0.08));
+  border-color: color-mix(in srgb, var(--appearance-menu-active-bg) 72%, rgba(255, 255, 255, 0.28));
   color: #ffffff;
 }
 
 .theme-glass .site-card {
-  background: var(--appearance-card-bg);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0) 52%),
+    color-mix(in srgb, var(--appearance-card-bg) 82%, rgba(15, 23, 42, 0.74));
   color: var(--appearance-card-text-color);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border-color: color-mix(in srgb, var(--appearance-card-border-color) 34%, transparent);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+  border: 1px solid color-mix(in srgb, var(--appearance-card-border-color) 14%, rgba(255, 255, 255, 0.08));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 4px 14px rgba(0, 0, 0, 0.22);
+}
+
+.theme-glass .site-card.is-featured {
+  background:
+    radial-gradient(circle at 90% 10%, rgba(59, 130, 246, 0.18), transparent 55%),
+    color-mix(in srgb, var(--appearance-card-bg) 86%, rgba(15, 23, 42, 0.84));
+  border-color: rgba(96, 165, 250, 0.3);
 }
 
 .theme-glass .site-card:hover {
-  background: var(--appearance-card-bg);
-  border-color: color-mix(in srgb, var(--appearance-card-border-color) 56%, transparent);
+  background:
+    linear-gradient(180deg, rgba(59, 130, 246, 0.09) 0%, rgba(255, 255, 255, 0.02) 100%),
+    color-mix(in srgb, var(--appearance-card-bg) 74%, rgba(22, 33, 56, 0.88));
+  border-color: color-mix(in srgb, var(--primary-color) 58%, rgba(255, 255, 255, 0.26));
   transform: translateY(-2px);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.15);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    0 14px 28px rgba(0, 0, 0, 0.34);
 }
 
 .theme-glass .card-title,
@@ -25,103 +50,36 @@
   color: var(--appearance-card-text-color);
 }
 
-.theme-glass .category-title {
-  color: #ffffff;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
-}
-
-.theme-glass .home-header {
-  background: var(--appearance-topbar-bg);
-  color: var(--appearance-topbar-text-color);
-  backdrop-filter: blur(10px);
-  border-radius: var(--radius-lg);
-  border: 1px solid color-mix(in srgb, var(--appearance-topbar-border-color) 34%, transparent);
-}
-
-.theme-glass .btn-admin {
-  background: var(--appearance-topbar-control-bg);
-  color: var(--appearance-topbar-text-color);
-  backdrop-filter: blur(10px);
-  border-color: color-mix(in srgb, var(--appearance-topbar-border-color) 22%, transparent);
-}
-
-.theme-glass .btn-admin.active {
-  background: color-mix(in srgb, var(--primary-color) 34%, transparent);
-  color: #ffffff;
-  border-color: color-mix(in srgb, var(--appearance-topbar-border-color) 66%, var(--primary-color));
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--primary-color) 18%, transparent),
-    0 10px 26px color-mix(in srgb, var(--primary-color) 28%, transparent);
-}
-
+.theme-glass .btn-admin,
 .theme-glass .btn-settings {
-  background: var(--appearance-topbar-control-bg);
+  background: rgba(255, 255, 255, 0.06);
   color: var(--appearance-topbar-text-color);
-  backdrop-filter: blur(10px);
-  border-color: color-mix(in srgb, var(--appearance-topbar-border-color) 22%, transparent);
+  border-color: rgba(255, 255, 255, 0.12);
 }
 
-.theme-glass .home-header .site-search-box {
-  background: color-mix(in srgb, var(--appearance-topbar-bg) 72%, transparent);
+.theme-glass .btn-admin:hover,
+.theme-glass .btn-settings:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.theme-glass .site-search-box {
+  background: color-mix(in srgb, var(--appearance-topbar-bg) 72%, rgba(7, 10, 18, 0.56));
   color: var(--appearance-topbar-text-color);
-  border: 1px solid color-mix(in srgb, var(--appearance-topbar-border-color) 28%, transparent);
+  border: 1px solid color-mix(in srgb, var(--appearance-topbar-border-color) 18%, rgba(255, 255, 255, 0.12));
+}
+
+.theme-glass .site-search-box:focus-within {
+  background: rgba(7, 10, 18, 0.82);
+  border-color: color-mix(in srgb, var(--primary-color) 75%, white);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color) 20%, transparent);
 }
 
 .theme-glass .auth-modal,
 .theme-glass .privacy-modal,
 .theme-glass .settings-panel,
 .theme-glass .modal-content {
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  color: #333;
-}
-
-.theme-glass .site-search-box,
-.theme-glass .btn-sites,
-.theme-glass .engine-tab {
-  background: rgba(255, 255, 255, 0.14);
-  color: #ffffff;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-}
-
-.theme-glass .site-search-box:focus-within,
-.theme-glass .btn-sites:hover,
-.theme-glass .engine-tab:hover {
-  background: rgba(255, 255, 255, 0.22);
-}
-
-.theme-glass .engine-tab.active {
-  background: rgba(255, 255, 255, 0.92);
-  color: #111827;
-  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.25);
-}
-
-.theme-glass .search-box {
-  background: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
-}
-
-.theme-glass .search-box:focus-within {
-  border-color: rgba(255, 255, 255, 0.42);
-  box-shadow: 0 22px 58px rgba(0, 0, 0, 0.36);
-}
-
-.theme-glass .search-input {
-  color: #ffffff;
-}
-
-.theme-glass .search-input::placeholder {
-  color: rgba(255, 255, 255, 0.66);
-}
-
-.theme-glass .search-icon,
-.theme-glass .logo {
-  color: #ffffff;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  color: #0f172a;
 }

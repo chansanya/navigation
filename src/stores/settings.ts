@@ -379,13 +379,20 @@ export const useSettingsStore = defineStore('settings', () => {
     })
   }
 
-  // 监听设置变化，自动保存（仅在已认证时）
+  // 监听设置变化，防抖后自动保存（仅在已认证时），避免拖动滑块时高频触发请求与重渲染
+  let saveTimer: ReturnType<typeof setTimeout> | null = null
   watch([siteTitle, siteLogo, theme, background, appearance, presets], () => {
     const authStore = useAuthStore()
     // 外观设置属于管理能力；未认证用户只能读取，不能自动写回数据库。
-    if (authStore.isAuthenticated) {
-      saveSettings()
+    if (!authStore.isAuthenticated) return
+
+    if (saveTimer) {
+      clearTimeout(saveTimer)
     }
+    saveTimer = setTimeout(() => {
+      saveTimer = null
+      saveSettings()
+    }, 350)
   }, { deep: true })
 
   return {

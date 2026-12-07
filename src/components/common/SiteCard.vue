@@ -1,43 +1,17 @@
 <template>
   <div
     class="site-card"
-    :class="{ 'is-dragging': isDragging }"
+    :class="{
+      'is-featured': featured,
+      'is-dragging': isDragging,
+      'is-editing': showActions
+    }"
     :draggable="isDraggable"
+    @click="handleCardClick"
     @dragstart="handleDragStart"
     @dragend="handleDragEnd"
   >
-    <!-- 右上角管理按钮 -->
-    <div v-if="showActions" class="card-actions-corner" :class="{ 'has-shortcut': isShortcut }">
-      <button
-        type="button"
-        class="btn-move-corner"
-        @click.stop="$emit('move', site)"
-        title="移动到分类"
-        aria-label="移动到分类"
-      >
-        <AppIcon name="move" :size="14" />
-      </button>
-      <button
-        class="btn-shortcut-corner"
-        :class="{ active: isShortcut }"
-        @click.stop="handleShortcutToggle"
-        :title="isShortcut ? '从快捷方式移除' : '添加到快捷方式'"
-      >
-        <AppIcon :name="isShortcut ? 'star' : 'starOutline'" :size="14" />
-      </button>
-      <button
-        class="btn-delete-corner"
-        @click.stop="$emit('delete', site)"
-        title="删除"
-      >
-        <AppIcon name="close" :size="14" />
-      </button>
-    </div>
-
-    <span v-if="showCategoryBadge && site.category" class="card-category-badge">{{ site.category }}</span>
-
-    <!-- 图标 + 访问按钮 -->
-    <div class="card-icon-wrapper" @click="handleIconClick">
+    <div class="card-top">
       <div class="card-icon">
         <div
           v-if="brandIcon"
@@ -50,18 +24,61 @@
           </svg>
         </div>
         <div v-else-if="shouldShowIconImage" class="favicon-shell">
-          <img :src="proxiedIconUrl" :alt="site.name" @error="handleIconError" />
+          <img
+            :src="proxiedIconUrl"
+            :alt="decodedName"
+            loading="lazy"
+            decoding="async"
+            @error="handleIconError"
+          />
         </div>
-        <div v-else class="icon-placeholder" :title="site.name">
+        <div v-else class="icon-placeholder" :title="decodedName">
           <span>{{ defaultIconText }}</span>
         </div>
       </div>
+
+      <div v-if="showActions" class="card-actions-corner" :class="{ 'has-shortcut': isShortcut }">
+        <button
+          type="button"
+          class="btn-move-corner"
+          @click.stop="$emit('move', site)"
+          title="移动到分类"
+          aria-label="移动到分类"
+        >
+          <AppIcon name="move" :size="13" />
+        </button>
+        <button
+          type="button"
+          class="btn-shortcut-corner"
+          :class="{ active: isShortcut }"
+          @click.stop="handleShortcutToggle"
+          :title="isShortcut ? '从快捷方式移除' : '添加到快捷方式'"
+          :aria-label="isShortcut ? '从快捷方式移除' : '添加到快捷方式'"
+        >
+          <AppIcon :name="isShortcut ? 'star' : 'starOutline'" :size="13" />
+        </button>
+        <button
+          type="button"
+          class="btn-delete-corner"
+          @click.stop="$emit('delete', site)"
+          title="删除"
+          aria-label="删除"
+        >
+          <AppIcon name="close" :size="13" />
+        </button>
+      </div>
+      <span v-else class="card-open-arrow" aria-hidden="true">↗</span>
     </div>
 
-    <!-- 内容区域：整行显示 -->
-    <div class="card-content" @click="handleContentClick">
-      <h3 class="card-title">{{ site.name }}</h3>
-      <p v-if="site.description" class="card-description">{{ site.description }}</p>
+    <div class="card-body">
+      <h3 class="card-title">{{ decodedName }}</h3>
+      <p class="card-description">{{ decodedDescription || '点击访问站点资源' }}</p>
+      <div class="card-meta">
+        <span class="card-domain">{{ siteDomain || site.url }}</span>
+        <span v-if="showCategoryBadge && site.category" class="card-category-badge">
+          {{ site.category }}
+        </span>
+      </div>
     </div>
   </div>
 </template>
@@ -77,6 +94,7 @@ interface Props {
   showActions?: boolean
   canDrag?: boolean
   showCategoryBadge?: boolean
+  featured?: boolean
 }
 
 const props = defineProps<Props>()
@@ -93,19 +111,24 @@ const isDragging = ref(false)
 const iconLoadFailed = ref(false)
 const shortcutsStore = useShortcutsStore()
 const isShortcut = computed(() => shortcutsStore.isSiteShortcut(props.site))
-// 管理按钮展示时允许拖拽；未进入编辑模式时拖动卡片会自动触发编辑模式。
 const isDraggable = computed(() => Boolean(props.canDrag || props.showActions))
 const shouldShowIconImage = computed(() => Boolean(props.site.icon && proxiedIconUrl.value && !iconLoadFailed.value))
 const brandIcon = computed(() => getBrandIcon(props.site))
-const defaultIconText = computed(() => {
-  const trimmedName = props.site.name.trim()
-  if (!trimmedName) return '?'
 
+const decodedName = computed(() => decodeHtmlEntities(props.site.name))
+const decodedDescription = computed(() => decodeHtmlEntities(props.site.description || ''))
+
+const siteDomain = computed(() => {
+  return getHost(props.site.url).replace(/^www\./, '')
+})
+
+const defaultIconText = computed(() => {
+  const trimmedName = decodedName.value.trim()
+  if (!trimmedName) return '?'
   return trimmedName.slice(0, 1).toUpperCase()
 })
 
 const brandIcons = {
-  // 深色背景下部分 favicon 可读性差，常见品牌优先使用可按主题着色的单色 SVG。
   github: {
     id: 'github',
     title: 'GitHub',
@@ -120,18 +143,30 @@ const brandIcons = {
 
 type BrandIconKey = keyof typeof brandIcons
 
+function decodeHtmlEntities(value: string) {
+  if (!value || !value.includes('&')) return value
+
+  // 仅解码常见 HTML 字符实体，避免网页元信息抓取后出现 &#x27; / &amp; 字面量。
+  return value
+    .replace(/&#x27;|&#39;|&apos;/gi, "'")
+    .replace(/&quot;/gi, '"')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+}
+
 function getHost(value: string | undefined) {
   if (!value) return ''
 
   try {
     return new URL(value).hostname.toLowerCase()
   } catch {
-    return value.toLowerCase()
+    return ''
   }
 }
 
 function getBrandIcon(site: Site) {
-  // 从名称、URL、图标 URL 中综合判断品牌，避免只依赖用户填写的标题。
   const haystack = [
     site.name,
     site.url,
@@ -156,57 +191,40 @@ function getBrandIcon(site: Site) {
   return key ? brandIcons[key] : null
 }
 
-// 使用代理加载图标，绕过防盗链
 const proxiedIconUrl = computed(() => {
   if (!props.site.icon) return ''
 
-  // 如果已经是代理 URL，直接使用
   if (props.site.icon.startsWith('/api/icon-proxy')) {
     return props.site.icon
   }
 
-  // Google Favicon API 不需要代理，直接使用
   if (props.site.icon.includes('google.com/s2/favicons')) {
     return props.site.icon
   }
 
-  // 如果图标 URL 是外部链接，通过代理加载
   if (props.site.icon.startsWith('http://') || props.site.icon.startsWith('https://')) {
-    // 站点卡片仍使用代理，主要用于绕过部分站点 favicon 防盗链。
     return `/api/icon-proxy?url=${encodeURIComponent(props.site.icon)}`
   }
 
-  // 本地图标或相对路径直接使用
   return props.site.icon
 })
 
 watch(() => props.site.icon, () => {
-  // 图标地址变化后重新尝试加载，避免旧失败状态让新图标直接显示占位。
   iconLoadFailed.value = false
 })
 
-// 点击图标：访问网站
-function handleIconClick() {
-  if (props.site.url) {
-    window.open(props.site.url, '_blank')
-  }
-}
-
 async function handleShortcutToggle() {
-  // 星标状态由快捷方式 store 统一维护，卡片只负责发起切换。
   await shortcutsStore.toggleSiteShortcut(props.site)
 }
 
-// 点击内容：管理模式编辑，普通模式访问
-function handleContentClick() {
+function handleCardClick() {
   if (props.showActions) {
-    // 管理模式：编辑
     emit('edit', props.site)
-  } else {
-    // 普通模式：访问
-    if (props.site.url) {
-      window.open(props.site.url, '_blank')
-    }
+    return
+  }
+
+  if (props.site.url) {
+    window.open(props.site.url, '_blank', 'noopener,noreferrer')
   }
 }
 
@@ -214,13 +232,11 @@ function handleDragStart(e: DragEvent) {
   if (!isDraggable.value) return
 
   if (!props.showActions) {
-    // 管理员直接拖动卡片时自动进入编辑模式，减少一次显式切换。
     emit('enterEditMode')
   }
 
   isDragging.value = true
   emit('dragStart', props.site)
-  // 存储站点数据到拖拽数据中
   e.dataTransfer!.effectAllowed = 'move'
   e.dataTransfer!.setData('text/plain', 'site')
   e.dataTransfer!.setData('application/json', JSON.stringify(props.site))
@@ -238,150 +254,71 @@ function handleIconError() {
 
 <style scoped>
 .site-card {
+  position: relative;
   display: flex;
   flex-direction: column;
-  padding: var(--spacing-sm);
-  border-radius: var(--radius-lg);
-  transition: all var(--transition-normal);
-  cursor: pointer;
-  position: relative;
-  overflow: hidden;
-  gap: var(--spacing-xs);
+  justify-content: space-between;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 16px;
   background: var(--appearance-card-bg);
   color: var(--appearance-card-text-color);
+  border: 1px solid color-mix(in srgb, var(--appearance-card-border-color) 16%, transparent);
+  cursor: pointer;
+  overflow: hidden;
+  contain: layout style;
+  transition: transform var(--transition-fast), border-color var(--transition-fast), background-color var(--transition-fast);
 }
 
-.site-card {
-  border: 2px solid color-mix(in srgb, var(--appearance-card-border-color) 34%, transparent);
+.site-card.is-featured {
+  grid-column: span 2;
+}
+
+.site-card.is-editing {
+  border-style: dashed;
 }
 
 .site-card.is-dragging {
-  opacity: 0.85;
+  opacity: 0.72;
   border-color: var(--primary-color);
-  box-shadow: 0 8px 24px rgba(102, 126, 234, 0.5);
-  transform: scale(1.03) rotate(2deg);
+  transform: scale(0.98);
 }
 
-/* 右上角管理按钮 */
-.card-actions-corner {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  z-index: 10;
+.card-top {
   display: flex;
-  gap: 5px;
-  opacity: 1;
-  transition: opacity var(--transition-fast);
-}
-
-.btn-move-corner,
-.btn-shortcut-corner,
-.btn-delete-corner {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all var(--transition-fast);
-  background: rgba(0, 0, 0, 0.5);
-  color: rgba(255, 255, 255, 0.7);
-  border: none;
-}
-
-.btn-move-corner:hover {
-  background: color-mix(in srgb, var(--primary-color) 84%, #0f172a);
-  color: white;
-  transform: scale(1.1);
-}
-
-.btn-shortcut-corner.active {
-  opacity: 1;
-  background: rgba(250, 204, 21, 0.95);
-  color: #1f2937;
-  box-shadow: 0 0 14px rgba(250, 204, 21, 0.55);
-}
-
-.card-actions-corner.has-shortcut {
-  opacity: 1;
-}
-
-.btn-shortcut-corner:hover {
-  background: rgba(250, 204, 21, 0.95);
-  color: #1f2937;
-  transform: scale(1.1);
-}
-
-.btn-delete-corner:hover {
-  background: #ef4444;
-  color: white;
-  transform: scale(1.1);
-}
-
-.card-category-badge {
-  position: absolute;
-  left: 8px;
-  top: 8px;
-  z-index: 3;
-  max-width: calc(100% - 16px);
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--appearance-card-bg) 76%, var(--primary-color));
-  border: 1px solid color-mix(in srgb, var(--appearance-card-border-color) 36%, transparent);
-  color: var(--appearance-card-text-color);
-  font-size: 11px;
-  font-weight: var(--appearance-card-font-weight);
-  line-height: 1.2;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-
-/* 图标区域 */
-.card-icon-wrapper {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: var(--spacing-sm) 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .card-icon {
-  width: 48px;
-  height: 48px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-md);
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 11px;
   transition: transform var(--transition-fast);
 }
 
-.card-icon-wrapper:hover .card-icon {
-  transform: scale(1.1);
+.site-card:hover .card-icon {
+  transform: scale(1.04);
 }
 
 .favicon-shell,
-.brand-icon-shell {
+.brand-icon-shell,
+.icon-placeholder {
   width: 100%;
   height: 100%;
-  box-sizing: border-box;
+  border-radius: 11px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-md);
-  position: relative;
   overflow: hidden;
 }
 
 .favicon-shell {
-  padding: 8px;
-  background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.96), rgba(226, 232, 240, 0.9));
-  border: 1px solid rgba(255, 255, 255, 0.76);
-  box-shadow:
-    0 10px 22px rgba(15, 23, 42, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  padding: 7px;
+  background: rgba(248, 250, 252, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.45);
 }
 
 .favicon-shell img {
@@ -390,185 +327,174 @@ function handleIconError() {
   object-fit: contain;
   display: block;
   border-radius: 3px;
-  filter:
-    drop-shadow(0 0 1px rgba(255, 255, 255, 0.9))
-    drop-shadow(0 2px 5px rgba(15, 23, 42, 0.28))
-    saturate(1.12)
-    contrast(1.08);
 }
 
 .brand-icon-shell {
-  color: #111827;
-  background:
-    radial-gradient(circle at 28% 18%, rgba(255, 255, 255, 0.96), transparent 34%),
-    linear-gradient(135deg, rgba(255, 255, 255, 0.98), rgba(226, 232, 240, 0.94));
-  border: 1px solid rgba(255, 255, 255, 0.76);
-  box-shadow:
-    0 10px 22px rgba(15, 23, 42, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  color: #0f172a;
+  background: rgba(248, 250, 252, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.45);
 }
 
 .brand-icon {
-  width: 29px;
-  height: 29px;
+  width: 22px;
+  height: 22px;
   fill: currentColor;
-  filter:
-    drop-shadow(0 0 1px rgba(255, 255, 255, 0.7))
-    drop-shadow(0 2px 5px rgba(15, 23, 42, 0.22));
 }
 
 .brand-cloudflare .brand-icon {
-  width: 32px;
-  height: 32px;
+  width: 25px;
+  height: 25px;
 }
 
 .icon-placeholder {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  overflow: hidden;
-  border-radius: var(--radius-md);
-  border: 1px solid color-mix(in srgb, var(--appearance-card-border-color) 42%, transparent);
-  background:
-    radial-gradient(circle at 28% 22%, rgba(255, 255, 255, 0.64), transparent 28%),
-    linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-  color: white;
-  box-shadow: 0 10px 24px rgba(102, 126, 234, 0.32);
-}
-
-.icon-placeholder::after {
-  content: "";
-  position: absolute;
-  inset: 7px;
-  border-radius: calc(var(--radius-md) - 2px);
-  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.22);
 }
 
 .icon-placeholder span {
-  position: relative;
-  z-index: 1;
-  font-size: 22px;
+  font-size: 16px;
   font-weight: 800;
   line-height: 1;
-  text-shadow: 0 2px 10px rgba(15, 23, 42, 0.42);
-}
-
-:global(.theme-glass) .icon-placeholder {
-  background:
-    radial-gradient(circle at 24% 18%, rgba(255, 255, 255, 0.92), transparent 30%),
-    linear-gradient(135deg, rgba(96, 165, 250, 0.96), rgba(168, 85, 247, 0.94));
-  box-shadow:
-    0 12px 28px rgba(59, 130, 246, 0.24),
-    inset 0 1px 0 rgba(255, 255, 255, 0.42);
-}
-
-:global(.theme-glass) .favicon-shell,
-:global(.theme-glass) .brand-icon-shell {
-  background:
-    radial-gradient(circle at 24% 18%, rgba(255, 255, 255, 0.98), transparent 32%),
-    linear-gradient(135deg, rgba(255, 255, 255, 0.94), rgba(226, 232, 240, 0.86));
-  border-color: rgba(255, 255, 255, 0.7);
-  box-shadow:
-    0 12px 28px rgba(15, 23, 42, 0.26),
-    inset 0 1px 0 rgba(255, 255, 255, 0.86);
-}
-
-:global(.theme-glass) .brand-icon-shell {
-  color: #0f172a;
-}
-
-:global(.theme-cyberpunk) .icon-placeholder {
-  border-color: rgba(0, 255, 255, 0.72);
-  background:
-    radial-gradient(circle at 26% 20%, rgba(0, 255, 255, 0.48), transparent 34%),
-    linear-gradient(135deg, #0a0e27, #2b1055 52%, #00ffff);
-  color: #00ffff;
-  box-shadow:
-    0 0 18px rgba(0, 255, 255, 0.58),
-    inset 0 0 18px rgba(255, 0, 255, 0.18);
 }
 
 :global(.theme-cyberpunk) .favicon-shell {
-  background:
-    radial-gradient(circle at 24% 18%, rgba(255, 255, 255, 0.96), transparent 32%),
-    linear-gradient(135deg, rgba(248, 250, 252, 0.96), rgba(203, 213, 225, 0.92));
-  border-color: rgba(0, 255, 255, 0.62);
-  box-shadow:
-    0 0 18px rgba(0, 255, 255, 0.42),
-    0 10px 24px rgba(0, 0, 0, 0.3),
-    inset 0 0 14px rgba(0, 255, 255, 0.12);
-}
-
-:global(.theme-cyberpunk) .favicon-shell img {
-  filter:
-    drop-shadow(0 0 2px rgba(255, 255, 255, 0.95))
-    drop-shadow(0 0 8px rgba(0, 255, 255, 0.52))
-    saturate(1.22)
-    contrast(1.14);
+  background: rgba(248, 250, 252, 0.94);
+  border-color: rgba(34, 211, 238, 0.55);
 }
 
 :global(.theme-cyberpunk) .brand-icon-shell {
-  color: #00ffff;
-  background:
-    radial-gradient(circle at 26% 20%, rgba(0, 255, 255, 0.2), transparent 34%),
-    linear-gradient(135deg, rgba(10, 14, 39, 0.96), rgba(43, 16, 85, 0.9));
-  border-color: rgba(0, 255, 255, 0.72);
-  box-shadow:
-    0 0 18px rgba(0, 255, 255, 0.58),
-    inset 0 0 18px rgba(255, 0, 255, 0.18);
+  color: #22d3ee;
+  background: rgba(10, 15, 34, 0.96);
+  border-color: rgba(34, 211, 238, 0.6);
 }
 
-:global(.theme-cyberpunk) .brand-icon {
-  filter:
-    drop-shadow(0 0 7px rgba(0, 255, 255, 0.78))
-    drop-shadow(0 0 14px rgba(255, 0, 255, 0.36));
+:global(.theme-cyberpunk) .icon-placeholder {
+  background: linear-gradient(135deg, #0a0f22, #31105e 60%, #06b6d4);
+  color: #22d3ee;
+  border-color: rgba(34, 211, 238, 0.6);
 }
 
-:global(.theme-cyberpunk) .icon-placeholder::after {
-  border-color: rgba(255, 0, 255, 0.52);
+.card-open-arrow {
+  font-size: 14px;
+  line-height: 1;
+  color: var(--appearance-card-text-color);
+  opacity: 0.42;
+  transition: transform var(--transition-fast), opacity var(--transition-fast);
 }
 
-:global(.theme-cyberpunk) .icon-placeholder span {
-  text-shadow:
-    0 0 8px rgba(0, 255, 255, 0.88),
-    0 0 16px rgba(255, 0, 255, 0.56);
+.site-card:hover .card-open-arrow {
+  opacity: 0.92;
+  transform: translate(2px, -2px);
 }
 
-/* 内容区域：整行显示 */
-.card-content {
-  flex: 1;
+/* 编辑模式右上角管理胶囊 */
+.card-actions-corner {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(9, 13, 22, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.btn-move-corner,
+.btn-shortcut-corner,
+.btn-delete-corner {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(248, 250, 252, 0.78);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.btn-move-corner:hover {
+  background: var(--primary-color);
+  color: #ffffff;
+}
+
+.btn-shortcut-corner.active,
+.btn-shortcut-corner:hover {
+  background: rgba(250, 204, 21, 0.95);
+  color: #0f172a;
+}
+
+.btn-delete-corner:hover {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+.card-body {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  text-align: center;
-  min-height: 0;
+  min-width: 0;
 }
 
 .card-title {
   color: var(--appearance-card-text-color);
-  font-size: 14px;
+  font-size: 15.5px;
   font-weight: var(--appearance-card-font-weight);
-  line-height: 1.3;
-  word-break: break-word;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  line-height: 1.35;
+  margin-bottom: 5px;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .card-description {
   color: var(--appearance-card-text-color);
-  font-size: 12px;
-  font-weight: var(--appearance-card-font-weight);
-  opacity: 0.72;
-  line-height: 1.4;
+  font-size: 13px;
+  line-height: 1.5;
+  opacity: 0.66;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   word-break: break-word;
+  margin-bottom: 10px;
+  min-height: 39px;
+}
+
+.card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.card-domain {
+  color: var(--appearance-card-text-color);
+  opacity: 0.45;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-category-badge {
+  flex-shrink: 0;
+  max-width: 100px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary-color) 24%, rgba(15, 23, 42, 0.65));
+  border: 1px solid color-mix(in srgb, var(--primary-color) 45%, transparent);
+  color: var(--appearance-card-text-color);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .site-card.is-featured {
+    grid-column: span 1;
+  }
 }
 </style>

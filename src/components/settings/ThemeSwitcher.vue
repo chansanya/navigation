@@ -101,13 +101,12 @@ function handleThemeChange(theme: ThemeType) {
 
 /* 主题预览样式 */
 .preview-glass {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #3b82f6 100%);
 }
 
 .preview-glass .preview-card {
-  background: rgba(255, 255, 255, 0.2);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.24);
 }
 
 .preview-cyberpunk {

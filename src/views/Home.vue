@@ -5,118 +5,134 @@
         <router-link
           to="/"
           class="site-title"
-          :class="{ 'site-title-logo': !displaySiteTitle }"
-          :aria-label="displaySiteTitle || '返回首页'"
+          :title="`${displaySiteTitle || 'Nav'} · 前往搜索页`"
+          :aria-label="displaySiteTitle || '前往搜索页'"
         >
-          <span v-if="displaySiteTitle">{{ displaySiteTitle }}</span>
           <img
-            v-else-if="showCustomLogo"
+            v-if="showCustomLogo"
             class="site-title-logo-image"
             :src="normalizedSiteLogo"
-            alt="首页"
+            alt="Logo"
             @error="logoLoadFailed = true"
           />
           <img
             v-else
             class="site-title-logo-image"
             src="/logo.svg"
-            alt="首页"
+            alt="Logo"
           />
+          <span class="site-title-text">{{ displaySiteTitle || 'Nav' }}</span>
         </router-link>
         <PrivacyHotspot @changed="refreshSiteData" />
       </div>
-      <div class="header-search">
+
+      <div class="header-actions">
         <div class="site-search-box">
-          <AppIcon name="search" :size="16" />
+          <AppIcon name="search" :size="15" />
           <input
+            ref="searchInputEl"
             v-model="siteSearchQuery"
             type="search"
-            placeholder="搜索站点"
+            placeholder="筛选全部章节..."
             autocomplete="off"
           />
           <button
             v-if="siteSearchQuery"
             class="btn-clear-search"
             type="button"
-            title="清空搜索"
+            title="清空搜索 (Esc)"
             @click="siteSearchQuery = ''"
           >
             ×
           </button>
+          <kbd v-else class="search-kbd" aria-hidden="true">/</kbd>
         </div>
-      </div>
-      <div class="header-actions">
-        <button
-          v-if="authStore.isAuthenticated"
-          type="button"
-          class="btn-admin btn-docs"
-          title="接入文档"
-          aria-label="接入文档"
-          @click="showDocsModal = true"
-        >
-          <AppIcon name="docs" />
-        </button>
-        <button
-          v-if="authStore.isAuthenticated && privacyStore.isUnlocked"
-          type="button"
-          class="btn-admin btn-vault"
-          title="随身记录"
-          aria-label="随身记录"
-          @click="showVaultModal = true"
-        >
-          <AppIcon name="records" />
-        </button>
-        <button
-          v-if="authStore.isAuthenticated"
-          type="button"
-          class="btn-admin btn-review"
-          title="审核"
-          aria-label="审核"
-          @click="showReviewModal = true"
-        >
-          <AppIcon name="review" />
-        </button>
-        <button
-          v-if="authStore.isAuthenticated"
-          type="button"
-          class="btn-admin btn-import-cf"
-          title="同步 CF"
-          aria-label="同步 CF"
-          @click="showImportModal = true"
-        >
-          <AppIcon name="cloudSync" />
-        </button>
-        <button
-          v-if="authStore.isAuthenticated"
-          type="button"
-          class="btn-admin btn-import-bookmarks"
-          title="导入书签"
-          aria-label="导入书签"
-          @click="showBookmarkImportModal = true"
-        >
-          <AppIcon name="bookmarkImport" />
-        </button>
-        <BookmarkExport />
-        <button
-          v-if="!authStore.isAuthenticated"
-          type="button"
-          class="btn-admin"
-          title="认证"
-          aria-label="认证"
-          @click="handleAuthEntry"
-        >
-          <AppIcon name="auth" />
-        </button>
-        <button
-          v-if="authStore.isAuthenticated"
-          class="btn-settings"
-          type="button"
-          @click="showSettings = !showSettings"
-          title="设置"
-          aria-label="设置"
-        >
-          <AppIcon name="settings" />
-        </button>
+
+        <router-link to="/" class="mag-btn" title="搜索页">
+          搜索页
+        </router-link>
+
+        <template v-if="authStore.isAuthenticated">
+          <button
+            type="button"
+            class="btn-admin btn-docs"
+            title="MCP 接入文档"
+            aria-label="MCP 接入文档"
+            @click="showDocsModal = true"
+          >
+            <AppIcon name="docs" :size="15" />
+          </button>
+          <button
+            v-if="privacyStore.isUnlocked"
+            type="button"
+            class="btn-admin btn-vault"
+            title="随身记录"
+            aria-label="随身记录"
+            @click="showVaultModal = true"
+          >
+            <AppIcon name="records" :size="15" />
+          </button>
+          <button
+            type="button"
+            class="btn-admin btn-review"
+            title="投稿审核"
+            aria-label="投稿审核"
+            @click="showReviewModal = true"
+          >
+            <AppIcon name="review" :size="15" />
+          </button>
+          <button
+            type="button"
+            class="btn-admin btn-import-cf"
+            title="同步 Cloudflare 项目"
+            aria-label="同步 Cloudflare 项目"
+            @click="showImportModal = true"
+          >
+            <AppIcon name="cloudSync" :size="15" />
+          </button>
+          <button
+            type="button"
+            class="btn-admin btn-import-bookmarks"
+            title="导入书签"
+            aria-label="导入书签"
+            @click="showBookmarkImportModal = true"
+          >
+            <AppIcon name="bookmarkImport" :size="15" />
+          </button>
+          <BookmarkExport />
+          <button
+            class="btn-settings"
+            type="button"
+            @click="showSettings = !showSettings"
+            title="外观设置"
+            aria-label="外观设置"
+          >
+            <AppIcon name="settings" :size="15" />
+          </button>
+          <button
+            type="button"
+            class="mag-btn"
+            :class="{ editing: editMode }"
+            @click="editMode = !editMode"
+          >
+            {{ editMode ? '完成编辑' : '编辑' }}
+          </button>
+          <button
+            type="button"
+            class="mag-btn primary"
+            @click="handleAddSite(selectedCategory || sitesStore.categories[0]?.category)"
+          >
+            + 新增
+          </button>
+        </template>
+        <template v-else>
+          <button type="button" class="mag-btn" @click="showSubmissionModal = true">
+            推荐
+          </button>
+          <button type="button" class="mag-btn primary" @click="handleAuthEntry">
+            登录
+          </button>
+        </template>
       </div>
     </header>
 
@@ -164,17 +180,6 @@
         </div>
       </div>
     </transition>
-
-    <button
-      v-if="!authStore.isAuthenticated"
-      class="btn-submit-site"
-      type="button"
-      title="推荐站点"
-      aria-label="推荐站点"
-      @click="showSubmissionModal = true"
-    >
-      <AppIcon name="addSite" :size="22" />
-    </button>
 
     <SiteSubmissionModal
       v-if="showSubmissionModal"
@@ -240,7 +245,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted, watch } from 'vue'
+import { computed, ref, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useSitesStore } from '@/stores/sites'
 import { useSettingsStore } from '@/stores/settings'
 import { useAuthStore } from '@/stores/auth'
@@ -283,18 +288,51 @@ const editMode = ref(false)
 const editingSite = ref<Site | null>(null)
 const selectedCategory = ref('')
 const siteSearchQuery = ref('')
+const searchInputEl = ref<HTMLInputElement | null>(null)
 const logoLoadFailed = ref(false)
 const displaySiteTitle = computed(() => settingsStore.siteTitle.trim())
 const normalizedSiteLogo = computed(() => normalizeLogoUrl(settingsStore.siteLogo))
 const showCustomLogo = computed(() => Boolean(normalizedSiteLogo.value) && !logoLoadFailed.value)
 
+function handleGlobalKeydown(event: KeyboardEvent) {
+  const target = event.target as HTMLElement | null
+  const isTyping = Boolean(
+    target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+  )
+
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault()
+    searchInputEl.value?.focus()
+    searchInputEl.value?.select()
+    return
+  }
+
+  if (event.key === '/' && !isTyping) {
+    event.preventDefault()
+    searchInputEl.value?.focus()
+    return
+  }
+
+  if (event.key === 'Escape' && document.activeElement === searchInputEl.value) {
+    if (siteSearchQuery.value) {
+      siteSearchQuery.value = ''
+    } else {
+      searchInputEl.value?.blur()
+    }
+  }
+}
+
 onMounted(() => {
   refreshSiteData()
+  window.addEventListener('keydown', handleGlobalKeydown)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleGlobalKeydown)
 })
 
 watch(() => authStore.isAuthenticated, (isAuthenticated) => {
   if (!isAuthenticated) {
-    // 认证失效后立即关闭所有管理能力，避免 UI 残留可操作入口。
     showSettings.value = false
     editMode.value = false
     showVaultModal.value = false
@@ -305,7 +343,6 @@ watch(() => authStore.isAuthenticated, (isAuthenticated) => {
 
 watch(() => privacyStore.isUnlocked, (isUnlocked) => {
   if (!isUnlocked) {
-    // 退出隐私模式时同步锁定随身记录，清掉内存中的明文数据。
     showVaultModal.value = false
     vaultStore.lock()
   }
@@ -316,7 +353,6 @@ watch(normalizedSiteLogo, () => {
 })
 
 function refreshSiteData() {
-  // 分类和站点分开请求；隐私模式切换后两者都可能变化。
   sitesStore.fetchCategories()
   sitesStore.fetchSites()
 }
@@ -336,7 +372,6 @@ function handleAuthEntry() {
     return
   }
 
-  // 管理入口使用弹窗认证，不离开当前导航页面。
   showAdminLogin.value = true
 }
 
@@ -358,7 +393,6 @@ function handleEdit(site: Site) {
 
 function handleAddSite(category?: string) {
   if (category) {
-    // 从分类标题附近新增站点时，默认带入当前分类。
     selectedCategory.value = category
   }
   editingSite.value = null
@@ -394,7 +428,6 @@ function closeEditor() {
 }
 
 async function handleChangeCategory(site: Site, newCategory: string) {
-  // 站点移动分类时保留原有字段，只替换 category。
   await sitesStore.updateSite(site.id!, {
     ...site,
     category: newCategory
@@ -411,7 +444,6 @@ async function handleReorderCategory(fromIndex: number, toIndex: number) {
   categories.splice(toIndex, 0, movedCategory)
 
   for (let i = 0; i < categories.length; i += 1) {
-    // sort 值按间隔递减，后续插入或拖动时仍有调整空间。
     const newSort = 100 - i * 10
     if (categories[i].id && categories[i].sort !== newSort) {
       await sitesStore.updateCategorySort(categories[i].id!, newSort)
@@ -431,7 +463,6 @@ async function handleReorderSite(category: string, fromIndex: number, toIndex: n
 
   for (let i = 0; i < sites.length; i += 1) {
     const site = sites[i]
-    // 站点排序使用较大的起始值，让卡片顺序始终由 sort DESC 决定。
     const newSort = 1000 - i * 10
     if (site.id && site.sort !== newSort) {
       await sitesStore.updateSite(site.id, { sort: newSort })
@@ -449,7 +480,6 @@ async function handleRenameCategory(categoryId: number, oldName: string, newName
   const normalizedName = newName.trim()
   if (!normalizedName || normalizedName === oldName) return
 
-  // 后端会同步更新 sites.category，前端只负责刷新错误反馈。
   const success = await sitesStore.updateCategoryName(categoryId, normalizedName)
   if (!success) {
     alert(sitesStore.error || '分类更新失败')
@@ -466,7 +496,6 @@ function normalizeLogoUrl(url: string) {
   const trimmedUrl = url.trim().slice(0, 500)
 
   if (!trimmedUrl) return ''
-  // 首页 logo 只接受站内资源或 http(s) 图片，避免无效协议污染 img src。
   if (trimmedUrl.startsWith('/') && !trimmedUrl.startsWith('//')) return trimmedUrl
   if (/^https?:\/\//i.test(trimmedUrl)) return trimmedUrl
 
@@ -477,238 +506,207 @@ function normalizeLogoUrl(url: string) {
 <style scoped>
 .home-view {
   min-height: 100vh;
-  padding: var(--spacing-md);
+  padding: 24px 28px 96px;
 }
 
 .home-header {
-  display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(240px, 420px) minmax(180px, 1fr);
+  max-width: 1380px;
+  margin: 0 auto 20px;
+  display: flex;
   align-items: center;
-  gap: var(--spacing-md);
-  margin-bottom: var(--spacing-lg);
-  padding: var(--spacing-md);
-  background: var(--appearance-topbar-bg);
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
   color: var(--appearance-topbar-text-color);
-  border: 1px solid color-mix(in srgb, var(--appearance-topbar-border-color) 34%, transparent);
-  border-radius: var(--radius-lg);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
 }
 
 .title-area {
   display: flex;
   align-items: center;
-  gap: var(--spacing-sm);
+  gap: 12px;
+  flex-wrap: wrap;
   min-width: 0;
 }
 
 .site-title {
-  font-size: 32px;
-  font-weight: var(--appearance-topbar-font-weight);
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
   color: var(--appearance-topbar-text-color);
   text-decoration: none;
   cursor: pointer;
   transition: opacity var(--transition-fast);
 }
 
-.site-title-logo {
-  width: 46px;
-  height: 46px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.site-title:hover {
+  opacity: 0.85;
 }
 
 .site-title-logo-image {
   display: block;
-  width: 42px;
-  height: 42px;
-  max-width: 42px;
-  max-height: 42px;
+  width: 34px;
+  height: 34px;
+  max-width: 34px;
+  max-height: 34px;
   object-fit: contain;
 }
 
-.site-title:hover {
-  opacity: 0.82;
-  text-decoration: none;
-}
-
-.site-title:visited,
-.site-title:active,
-.site-title:focus {
-  color: var(--appearance-topbar-text-color);
-  text-decoration: none;
+.site-title-text {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
 }
 
 .header-actions {
   display: flex;
-  justify-content: flex-end;
-  gap: var(--spacing-sm);
-}
-
-.header-search {
-  display: flex;
-  justify-content: center;
-}
-
-.btn-settings,
-.btn-admin {
-  width: 38px;
-  height: 38px;
-  padding: 0;
-  border-radius: var(--radius-md);
-  transition: all var(--transition-fast);
-  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: var(--spacing-sm);
-  color: var(--appearance-topbar-text-color);
-}
-
-.btn-settings :deep(.app-icon),
-.btn-admin :deep(.app-icon) {
-  flex-shrink: 0;
-  opacity: 0.82;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .site-search-box {
-  width: 100%;
-  height: 38px;
-  padding: 0 10px;
-  background: color-mix(in srgb, var(--appearance-topbar-bg) 72%, transparent);
-  border: 1px solid color-mix(in srgb, var(--appearance-topbar-border-color) 28%, transparent);
-  border-radius: var(--radius-md);
+  width: 240px;
+  height: 36px;
+  padding: 0 10px 0 12px;
+  border-radius: 999px;
   display: flex;
   align-items: center;
   gap: 8px;
+  background: color-mix(in srgb, var(--appearance-topbar-bg) 72%, rgba(255, 255, 255, 0.06));
+  border: 1px solid color-mix(in srgb, var(--appearance-topbar-border-color) 18%, rgba(255, 255, 255, 0.12));
   color: var(--appearance-topbar-text-color);
-  transition: all var(--transition-fast);
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
 }
 
 .site-search-box:focus-within {
-  background: color-mix(in srgb, var(--appearance-topbar-bg) 92%, transparent);
-  border-color: color-mix(in srgb, var(--appearance-topbar-border-color) 56%, transparent);
+  border-color: var(--primary-color);
+  background: rgba(15, 23, 42, 0.72);
 }
 
 .site-search-box :deep(.app-icon) {
   flex-shrink: 0;
-  opacity: 0.72;
+  opacity: 0.65;
 }
 
 .site-search-box input {
   min-width: 0;
   flex: 1;
   border: 0;
-  outline: 0;
+  outline: none;
   background: transparent;
   color: var(--appearance-topbar-text-color);
-  font-size: 14px;
-  font-weight: var(--appearance-topbar-font-weight);
+  font-size: 13px;
+}
+
+.site-search-box input:focus,
+.site-search-box input:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 .site-search-box input::placeholder {
-  color: color-mix(in srgb, var(--appearance-topbar-text-color) 62%, transparent);
+  color: color-mix(in srgb, var(--appearance-topbar-text-color) 52%, transparent);
+}
+
+.search-kbd {
+  flex-shrink: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 16px;
+  text-align: center;
+  opacity: 0.55;
 }
 
 .btn-clear-search {
-  width: 20px;
-  height: 20px;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--appearance-topbar-text-color) 16%, transparent);
-  color: var(--appearance-topbar-text-color);
-  font-size: 16px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  color: inherit;
+  font-size: 14px;
   line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
-.btn-admin {
-  background: var(--appearance-topbar-control-bg);
-  color: var(--appearance-topbar-text-color);
-  text-decoration: none;
-  border: 1px solid color-mix(in srgb, var(--appearance-topbar-border-color) 22%, transparent);
-}
-
-.btn-admin.active {
-  background: color-mix(in srgb, var(--primary-color) 34%, transparent);
-  border-color: color-mix(in srgb, var(--appearance-topbar-border-color) 66%, var(--primary-color));
-  color: #ffffff;
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--primary-color) 18%, transparent),
-    0 10px 26px color-mix(in srgb, var(--primary-color) 26%, transparent);
-}
-
-.btn-admin.active :deep(.app-icon) {
-  opacity: 1;
-  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--primary-color) 48%, transparent));
-}
-
-.btn-admin:hover {
-  opacity: 0.9;
-  background: var(--appearance-topbar-control-bg-hover);
-  transform: translateY(-1px);
-}
-
-.btn-admin.active:hover {
-  opacity: 1;
-  background: color-mix(in srgb, var(--primary-color) 44%, transparent);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--primary-color) 24%, transparent),
-    0 12px 30px color-mix(in srgb, var(--primary-color) 34%, transparent);
-}
-
-.btn-settings {
-  background: var(--appearance-topbar-control-bg);
-  border: 1px solid color-mix(in srgb, var(--appearance-topbar-border-color) 22%, transparent);
-}
-
-.btn-settings:hover {
-  background: var(--appearance-topbar-control-bg-hover);
-  transform: translateY(-1px);
-}
-
-.btn-submit-site {
-  position: fixed;
-  right: 22px;
-  bottom: 22px;
-  z-index: 50;
-  width: 48px;
-  height: 48px;
-  padding: 0;
-  border: 1px solid color-mix(in srgb, var(--appearance-topbar-border-color) 22%, transparent);
-  border-radius: 50%;
-  background: var(--appearance-topbar-control-bg);
-  color: var(--appearance-topbar-text-color);
+.mag-btn {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
   display: inline-flex;
-  justify-content: center;
   align-items: center;
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.24);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--appearance-topbar-text-color);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
 }
 
-.btn-submit-site:hover {
+.mag-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.mag-btn.primary {
+  background: #f8fafc;
+  color: #090d16;
+  border-color: #f8fafc;
+}
+
+.mag-btn.primary:hover {
+  background: #e2e8f0;
+}
+
+.mag-btn.editing {
+  background: #f59e0b;
+  color: #090d16;
+  border-color: #fbbf24;
+}
+
+.btn-settings,
+.btn-admin {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--appearance-topbar-text-color);
+  background: var(--appearance-topbar-control-bg);
+  border: 1px solid color-mix(in srgb, var(--appearance-topbar-border-color) 16%, transparent);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.btn-settings:hover,
+.btn-admin:hover {
   background: var(--appearance-topbar-control-bg-hover);
-  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.24);
 }
 
 .home-content {
-  /* 移除 max-width，让内容铺满 */
+  min-width: 0;
 }
 
 .error-message,
 .empty-state {
+  max-width: 560px;
+  margin: 48px auto;
   text-align: center;
   padding: var(--spacing-xl);
-  font-size: 16px;
-  opacity: 0.7;
-}
-
-.empty-state a {
-  color: var(--primary-color);
-  text-decoration: underline;
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  border-radius: var(--radius-lg);
+  font-size: 15px;
+  opacity: 0.78;
 }
 
 .empty-admin-link {
@@ -722,7 +720,7 @@ function normalizeLogoUrl(url: string) {
   inset: 0;
   z-index: 1000;
   padding: var(--spacing-lg);
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(2, 6, 23, 0.62);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -731,7 +729,7 @@ function normalizeLogoUrl(url: string) {
 .modal-content {
   width: 100%;
   max-width: 600px;
-  max-height: 95vh;
+  max-height: 92vh;
   overflow-y: auto;
   background: white;
   border-radius: var(--radius-lg);
@@ -747,22 +745,19 @@ function normalizeLogoUrl(url: string) {
 /* 设置面板 */
 .settings-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: rgba(0, 0, 0, 0.5);
+  inset: 0;
+  background: rgba(2, 6, 23, 0.52);
   z-index: 1000;
   display: flex;
   justify-content: flex-end;
 }
 
 .settings-panel {
-  width: 400px;
-  max-width: 90vw;
+  width: 410px;
+  max-width: 92vw;
   height: 100%;
   background: white;
-  box-shadow: -4px 0 20px rgba(0, 0, 0, 0.2);
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.24);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -772,17 +767,17 @@ function normalizeLogoUrl(url: string) {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: var(--spacing-lg);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+  padding: 16px 22px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
   position: sticky;
   top: 0;
-  background: white;
+  background: inherit;
   z-index: 10;
 }
 
 .panel-header h2 {
-  font-size: 20px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 700;
 }
 
 .settings-panel-body {
@@ -803,30 +798,29 @@ function normalizeLogoUrl(url: string) {
   min-width: 120px;
   padding: 0 var(--spacing-lg);
   border-radius: var(--radius-sm);
-  background: rgba(0, 0, 0, 0.06);
-  color: #6b7280;
+  background: rgba(15, 23, 42, 0.06);
+  color: #475569;
   font-size: 13px;
   font-weight: 600;
 }
 
 .btn-logout-auth:hover {
-  background: rgba(0, 0, 0, 0.1);
-  color: #374151;
+  background: rgba(239, 68, 68, 0.12);
+  color: #dc2626;
 }
 
 .btn-close {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 20px;
-  transition: background var(--transition-fast);
+  font-size: 18px;
 }
 
 .btn-close:hover {
-  background: rgba(0, 0, 0, 0.1);
+  background: rgba(0, 0, 0, 0.08);
 }
 
 /* 过渡动画 */
@@ -856,36 +850,28 @@ function normalizeLogoUrl(url: string) {
 
 @media (max-width: 768px) {
   .home-view {
-    padding: var(--spacing-md);
+    padding: 16px 16px 72px;
   }
 
   .home-header {
-    grid-template-columns: 1fr;
-    gap: var(--spacing-md);
-    text-align: center;
+    gap: 12px;
   }
 
-  .title-area {
-    justify-content: center;
-  }
-
-  .header-search {
-    width: 100%;
+  .site-title-text {
+    font-size: 22px;
   }
 
   .header-actions {
     width: 100%;
-    flex-wrap: wrap;
-    justify-content: center;
+    justify-content: flex-start;
   }
 
   .site-search-box {
     width: 100%;
-    max-width: 360px;
   }
 
-  .site-title {
-    font-size: 24px;
+  .search-kbd {
+    display: none;
   }
 }
 </style>

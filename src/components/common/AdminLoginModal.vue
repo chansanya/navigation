@@ -78,22 +78,20 @@ async function handleLogin() {
   inset: 0;
   z-index: 1200;
   padding: var(--spacing-lg);
-  background: rgba(0, 0, 0, 0.56);
+  background: rgba(2, 6, 23, 0.62);
   display: flex;
   align-items: center;
   justify-content: center;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
 }
 
 .auth-modal {
   position: relative;
   width: min(100%, 390px);
-  padding: 34px;
-  border: 1px solid rgba(255, 255, 255, 0.34);
+  padding: 32px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
   border-radius: var(--radius-lg);
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.28);
+  background: #ffffff;
+  box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
   gap: var(--spacing-md);
